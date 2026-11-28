@@ -3934,7 +3934,9 @@ TSUB.jornadas = function (t, cat, can) {
 TSUB.cuadro = function (t, cat, can) {
   var em = matchesOf(t.id, cat, 'elim'), cs = catStatus(t, cat), html = '';
   if (can) {
-    html += '<div class="row" style="gap:8px"><button class="btn ' + (cs.allDone ? 'pri' : '') + ' grow" data-a="bracket" data-t="' + t.id + '" data-c="' + h(cat) + '"' + (cs.gs.length ? '' : ' disabled') + '>' + ICON.trophy + (em.length ? 'Regenerar cuadro' : 'Generar cuadro de eliminatorias') + '</button>' + (em.length ? '<button class="btn bad" data-a="bracketDel" data-t="' + t.id + '" data-c="' + h(cat) + '">Borrar cuadro</button>' : '') + '</div>';
+    html += '<div class="row" style="gap:8px"><button class="btn ' + (cs.allDone ? 'pri' : '') + ' grow" data-a="bracket" data-t="' + t.id + '" data-c="' + h(cat) + '"' + (cs.gs.length ? '' : ' disabled') + '>' + ICON.trophy + (em.length ? 'Regenerar cuadro' : 'Generar cuadro de eliminatorias') + '</button>' + (em.length ? '<button class="btn bad" data-a="bracketDel" data-t="' + t.id + '" data-c="' + h(cat) + '">Borrar cuadro</button>' : '') + '</div>' +
+      '<button class="btn blk" style="margin-top:8px" data-a="mbOpen" data-t="' + t.id + '" data-c="' + h(cat) + '">✏️ Cruces a mano (pareja, cancha, hora y fecha)</button>' +
+      ((t.cruces || {})[cat] && !em.length ? '<div class="xs" style="color:var(--gold);margin-top:6px">Tienes cruces a mano guardados. Ábrelos y toca "Generar cuadro con estos cruces" cuando terminen ' + (isLiga(t) ? 'la liga' : 'los grupos') + '.</div>' : '');
     if (!cs.allDone && cs.gs.length) html += '<div class="xs mut" style="margin-top:6px">Faltan resultados de ' + (isLiga(t) ? 'la liga' : 'fase de grupos') + '. Puedes generarlo al terminar.</div>';
     if (isLiga(t) && !cs.cfg.pasan) return html + empty('trophy', 'Esta categoría no tiene liguilla. Actívala en Editar.');
   }
@@ -5948,6 +5950,149 @@ A.staffEdit = function (el) {
 A.staffRm = function (el) {
   var t = X.T[el.dataset.t], id = el.dataset.id;
   save('torneos', [Object.assign({}, t, { staff: (t.staff || []).filter(function (x) { return x !== id; }) })], 'Asistente quitado').then(function () { A.staffEdit({ dataset: { id: t.id } }); }).catch(function () {});
+};
+
+// =================== CRUCES A MANO (ELIMINATORIA / LIGUILLA) ===================
+var MB = null;
+function mbCode(name, i) { var c = { Octavos: 'O', Cuartos: 'C', Semifinal: 'S', Final: 'F' }[name] || 'R'; return c + (i + 1); }
+function mbPositions(t, cat) {
+  var cs = catStatus(t, cat), out = [];
+  var maxN = 0; cs.gs.forEach(function (g) { maxN = Math.max(maxN, cs.tabs[g].rows.length); });
+  for (var i = 0; i < maxN; i++) cs.gs.forEach(function (g) {
+    var tb = cs.tabs[g], r = tb.rows[i]; if (!r) return;
+    var played = tb.ms.some(function (m) { return m.estado === 'fin'; });
+    out.push({ v: 'q:' + g + '|' + i, l: (i + 1) + '° ' + (g === 'Liga' ? 'de la tabla' : 'grupo ' + g), now: played ? sbPair(r.p) : '' });
+  });
+  return out;
+}
+function mbResolve(t, cat, v) {
+  if (!v) return null;
+  if (v.indexOf('p:') === 0) return X.P[v.slice(2)] ? v.slice(2) : null;
+  if (v.indexOf('q:') === 0) { var cs = catStatus(t, cat), x = v.slice(2).split('|'), tb = cs.tabs[x[0]], r = tb && tb.rows[+x[1]]; return r ? r.p.id : null; }
+  return null;
+}
+function mbLabel(t, cat, v) {
+  if (!v) return 'BYE / vacío';
+  if (v.indexOf('p:') === 0) return X.P[v.slice(2)] ? sbPair(X.P[v.slice(2)]) : '?';
+  var x = v.slice(2).split('|'); return (+x[1] + 1) + '° ' + (x[0] === 'Liga' ? 'tabla' : x[0]);
+}
+A.mbOpen = function (el) {
+  var t = X.T[el.dataset.t], cat = el.dataset.c, cs = catStatus(t, cat);
+  var tpl = (t.cruces || {})[cat];
+  if (tpl && tpl.n) MB = { tid: t.id, cat: cat, n: tpl.n, rows: JSON.parse(JSON.stringify(tpl.rows || [])), later: JSON.parse(JSON.stringify(tpl.later || [])) };
+  else {
+    var em = matchesOf(t.id, cat, 'elim');
+    if (em.length) {
+      var R = {}; em.forEach(function (m) { (R[m.ronda] = R[m.ronda] || []).push(m); });
+      var r0 = (R[0] || []).sort(function (a, b) { return a.pos - b.pos; });
+      MB = { tid: t.id, cat: cat, n: r0.length, rows: r0.map(function (m) { return { a: m.pa ? 'p:' + m.pa : '', b: m.pb ? 'p:' + m.pb : '', f: m.fecha || '', h: m.hora || '', c: m.cancha || '' }; }), later: [] };
+      Object.keys(R).filter(function (k) { return +k > 0; }).forEach(function (k) { MB.later[+k - 1] = R[k].sort(function (a, b) { return a.pos - b.pos; }).map(function (m) { return { f: m.fecha || '', h: m.hora || '', c: m.cancha || '' }; }); });
+    } else {
+      var q = cs.gs.length * cs.cfg.pasan + (cs.cfg.extra || 0), P = 2; while (P < q) P *= 2;
+      MB = { tid: t.id, cat: cat, n: Math.max(1, P / 2), rows: [], later: [] };
+    }
+  }
+  mbDraw();
+};
+function mbNorm() {
+  while (MB.rows.length < MB.n) MB.rows.push({ a: '', b: '', f: '', h: '', c: '' });
+  MB.rows.length = MB.n;
+  var R = Math.round(Math.log2(MB.n * 2));
+  for (var r = 1; r < R; r++) { var cnt = MB.n >> r; MB.later[r - 1] = MB.later[r - 1] || []; while (MB.later[r - 1].length < cnt) MB.later[r - 1].push({ f: '', h: '', c: '' }); MB.later[r - 1].length = cnt;
+    MB.later[r - 1].forEach(function (o, i) { if (o.sa == null || o.sa === '' || +o.sa >= cnt * 2) o.sa = i * 2; if (o.sb == null || o.sb === '' || +o.sb >= cnt * 2) o.sb = i * 2 + 1; }); }
+  MB.later.length = Math.max(0, R - 1);
+}
+function mbRead() {
+  $$('[data-mb]').forEach(function (e) { var p = e.dataset.mb.split('.'), o = p[0] === 'r' ? MB.rows[+p[1]] : MB.later[+p[1]][+p[2]], k = p[p.length - 1]; if (o) o[k] = e.value; });
+}
+function mbDraw() {
+  mbNorm();
+  var t = X.T[MB.tid], cat = MB.cat, C = Math.max(1, +t.canchas || 1), pos = mbPositions(t, cat), ps = pairsOf(t.id, cat).slice().sort(function (a, b) { return (a.grupo || '').localeCompare(b.grupo || '') || pairElo(b) - pairElo(a); });
+  var sh = $('#modal .sheet'), st = sh && !$('#modal').classList.contains('hide') ? sh.scrollTop : 0;
+  function sel(key, v) {
+    return '<select class="inp" style="height:44px;font-size:14px" data-mb="' + key + '"><option value="">— BYE / vacío —</option>' +
+      (pos.length ? '<optgroup label="Por lugar (se llena al terminar ' + (isLiga(t) ? 'la liga' : 'los grupos') + ')">' + pos.map(function (o) { return '<option value="' + h(o.v) + '"' + (o.v === v ? ' selected' : '') + '>' + h(o.l + (o.now ? ' · hoy: ' + o.now : '')) + '</option>'; }).join('') + '</optgroup>' : '') +
+      '<optgroup label="Pareja específica">' + ps.map(function (p) { var vv = 'p:' + p.id; return '<option value="' + vv + '"' + (vv === v ? ' selected' : '') + '>' + h((p.grupo ? p.grupo + ' · ' : '') + sbPair(p)) + '</option>'; }).join('') + '</optgroup></select>';
+  }
+  function when(key, o) {
+    return '<div class="row" style="gap:6px;margin-top:6px"><input class="inp" type="date" style="height:40px;flex:1.3;font-size:13px" data-mb="' + key + '.f" value="' + h(o.f || '') + '"><input class="inp" type="time" style="height:40px;flex:1;font-size:13px" data-mb="' + key + '.h" value="' + h(o.h || '') + '"><select class="inp" style="height:40px;flex:0 0 84px;font-size:13px;padding-right:22px" data-mb="' + key + '.c"><option value="">Cancha</option>' + Array.from({ length: C }, function (_, k) { return '<option value="' + (k + 1) + '"' + (+o.c === k + 1 ? ' selected' : '') + '>C' + (k + 1) + '</option>'; }).join('') + '</select></div>';
+  }
+  var first = roundName(MB.n * 2), html = '';
+  html += '<div class="fld"><label>Primera ronda</label><div class="seg">' + [[8, 'Octavos'], [4, 'Cuartos'], [2, 'Semis'], [16, '16avos']].map(function (x) { return '<button class="' + (MB.n === x[0] ? 'on' : '') + '" data-a="mbN" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
+  html += '<div class="sm b" style="color:var(--gold);margin:6px 0">' + first.toUpperCase() + '</div>';
+  MB.rows.forEach(function (r, i) {
+    html += '<div class="card" style="padding:10px 12px;margin-bottom:10px"><div class="row" style="margin-bottom:6px"><b style="color:var(--neon)">' + mbCode(first, i) + '</b></div>' + sel('r.' + i + '.a', r.a) + '<div class="xs dim" style="text-align:center;margin:4px 0">vs</div>' + sel('r.' + i + '.b', r.b) + when('r.' + i, r) + '</div>';
+  });
+  var prevName = first;
+  MB.later.forEach(function (list, ri) {
+    var name = roundName(list.length * 2);
+    html += '<div class="sm b" style="color:var(--gold);margin:12px 0 6px">' + name.toUpperCase() + '</div>';
+    list.forEach(function (o, i) {
+      var pn = prevName, pc = list.length * 2, src = function (k, v) { return '<select class="inp" style="height:36px;width:auto;padding:0 26px 0 10px;font-size:13px;display:inline-block" data-mb="l.' + ri + '.' + i + '.' + k + '">' + Array.from({ length: pc }, function (_, q) { return '<option value="' + q + '"' + (+v === q ? ' selected' : '') + '>' + mbCode(pn, q) + '</option>'; }).join('') + '</select>'; };
+      html += '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="sm row" style="gap:6px;flex-wrap:wrap"><b style="color:var(--neon)">' + mbCode(name, i) + '</b> Ganador ' + src('sa', o.sa) + ' vs Ganador ' + src('sb', o.sb) + '</div>' + when('l.' + ri + '.' + i, o) + '</div>';
+    });
+    prevName = name;
+  });
+  modal('<h3>Cruces a mano · ' + h(cat) + '</h3><div class="xs mut" style="margin:-6px 0 12px">Elige quién juega contra quién: <b>un lugar de la tabla</b> (ej. 1° grupo C vs 2° grupo A, se llena solo al terminar los grupos) o <b>una pareja específica</b>. Pon fecha, hora y cancha de cada partido. Lo que dejes vacío lo puedes poner después.</div>' + html +
+    '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button><button class="btn" data-a="mbSave">Guardar cruces</button></div><button class="btn pri blk" style="margin-top:10px" data-a="mbGen">Generar cuadro con estos cruces</button>');
+  sh = $('#modal .sheet'); if (sh) sh.scrollTop = st;
+}
+A.mbN = function (el) { mbRead(); MB.n = +el.dataset.v; mbDraw(); };
+function mbTpl() { return { n: MB.n, rows: MB.rows.map(function (r) { return { a: r.a || '', b: r.b || '', f: r.f || '', h: r.h || '', c: r.c || '' }; }), later: MB.later.map(function (l) { return l.map(function (o) { return { f: o.f || '', h: o.h || '', c: o.c || '', sa: +o.sa, sb: +o.sb }; }); }) }; }
+A.mbSave = function () {
+  mbRead(); var t = X.T[MB.tid], cr = Object.assign({}, t.cruces || {}); cr[MB.cat] = mbTpl();
+  save('torneos', [Object.assign({}, t, { cruces: cr })], 'Cruces guardados').then(function () { closeModal(); render(); }).catch(function () {});
+};
+A.mbGen = function () {
+  mbRead();
+  var t = X.T[MB.tid], cat = MB.cat, cs = catStatus(t, cat), used = {}, dup = [], same = [], warn = [];
+  var rows = MB.rows.map(function (r, i) {
+    var a = mbResolve(t, cat, r.a), b = mbResolve(t, cat, r.b);
+    [a, b].forEach(function (p) { if (!p) return; if (used[p]) dup.push(sbPair(X.P[p])); used[p] = 1; });
+    if (a && b && X.P[a].grupo && X.P[a].grupo === X.P[b].grupo && !isLiga(t)) same.push(mbCode(roundName(MB.n * 2), i));
+    return { a: a, b: b, f: r.f, h: r.h, c: r.c };
+  });
+  if (dup.length) return toast('Pareja repetida en el cuadro: ' + dup[0], true);
+  if (!rows.some(function (r) { return r.a || r.b; })) return toast('Elige al menos un cruce', true);
+  var usesPos = MB.rows.some(function (r) { return /^q:/.test(r.a) || /^q:/.test(r.b); });
+  if (usesPos && !cs.allDone) warn.push('Aún faltan resultados de ' + (isLiga(t) ? 'la liga' : 'grupos') + ': los lugares se llenan con la tabla como va ahorita.');
+  if (same.length) warn.push('Cruce del mismo grupo en ' + same.join(', ') + '.');
+  var em = matchesOf(t.id, cat, 'elim');
+  if (em.some(function (m) { return m.estado === 'fin'; })) warn.push('Se borrarán los resultados de eliminatoria ya capturados.');
+  else if (em.length) warn.push('Se reemplaza el cuadro actual.');
+  var tpl = mbTpl();
+  (warn.length ? ask(warn.join(' ') + ' ¿Generar el cuadro?', 'Generar', em.some(function (m) { return m.estado === 'fin'; })) : Promise.resolve(true)).then(function (ok) {
+    if (!ok) return;
+    var R = Math.round(Math.log2(MB.n * 2)), byRound = [], ms = [], bad = false;
+    for (var r = 0; r < R; r++) {
+      byRound[r] = []; var cnt = MB.n >> r;
+      for (var i = 0; i < cnt; i++) {
+        var src = r === 0 ? rows[i] : (MB.later[r - 1] || [])[i] || {};
+        var m = { id: uid('m'), torneoId: t.id, cat: cat, fase: 'elim', ronda: r, pos: i, label: roundName(cnt * 2), pa: r === 0 ? src.a || null : null, pb: r === 0 ? src.b || null : null, estado: 'pend', manual: true };
+        if (src.h) m.hora = src.h; if (+src.c) m.cancha = +src.c; if (src.f && src.f !== t.fecha) m.fecha = src.f;
+        byRound[r].push(m); ms.push(m);
+      }
+    }
+    for (r = 1; r < R; r++) {
+      var seen = {};
+      byRound[r].forEach(function (m, i) {
+        var o = (MB.later[r - 1] || [])[i] || {}, sa = +o.sa, sb = +o.sb;
+        [[sa, 'a'], [sb, 'b']].forEach(function (x) { var pm = byRound[r - 1][x[0]]; if (!pm || seen[x[0]]) { bad = true; return; } seen[x[0]] = 1; pm.next = { id: m.id, side: x[1] }; });
+      });
+    }
+    if (bad) return toast('Revisa de dónde vienen los ganadores: cada partido debe usarse una sola vez por ronda.', true);
+    var M = {}; ms.forEach(function (m) { M[m.id] = m; });
+    byRound[0].forEach(function (m) { if ((m.pa && !m.pb) || (!m.pa && m.pb) || (!m.pa && !m.pb)) { m.estado = 'bye'; var w = m.pa || m.pb; var nx = M[m.next ? m.next.id : '']; if (nx && w) nx[m.next.side === 'a' ? 'pa' : 'pb'] = w; } });
+    // turnos por fecha y hora, después de los de grupos
+    var start = 0; (X.MT[t.id] || []).forEach(function (m) { if (m.fase !== 'elim' && m.turno > start) start = m.turno; });
+    var keys = {}; ms.forEach(function (m) { if (m.hora) keys[(m.fecha || t.fecha) + ' ' + m.hora] = 1; }); var ord = Object.keys(keys).sort();
+    ms.forEach(function (m) { if (m.hora) m.turno = start + 1 + ord.indexOf((m.fecha || t.fecha) + ' ' + m.hora); });
+    var cr = Object.assign({}, t.cruces || {}); cr[cat] = tpl;
+    var ch = em.length ? del('partidos', em.map(function (m) { return m.id; })) : Promise.resolve();
+    ch.then(function () { return save('torneos', [Object.assign({}, t, { cruces: cr })]); })
+      .then(function () { return save('partidos', ms, 'Cuadro generado con tus cruces'); })
+      .then(function () { MB = null; closeModal(); S.filt['t' + t.id] = 'cuadro'; render(); }).catch(function (e) { toast(e.message, true); });
+  });
 };
 
 // =================== EVENTOS ===================
