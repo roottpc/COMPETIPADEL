@@ -5979,7 +5979,7 @@ function mbLabel(t, cat, v) {
 A.mbOpen = function (el) {
   var t = X.T[el.dataset.t], cat = el.dataset.c, cs = catStatus(t, cat);
   var tpl = (t.cruces || {})[cat];
-  if (tpl && tpl.n) MB = { tid: t.id, cat: cat, n: tpl.n, rows: JSON.parse(JSON.stringify(tpl.rows || [])), later: JSON.parse(JSON.stringify(tpl.later || [])) };
+  if (tpl && tpl.n) MB = { tid: t.id, cat: cat, n: tpl.n, rows: JSON.parse(JSON.stringify(tpl.rows || [])), later: mbLater(JSON.parse(JSON.stringify(tpl.later || []))) };
   else {
     var em = matchesOf(t.id, cat, 'elim');
     if (em.length) {
@@ -6038,7 +6038,17 @@ function mbDraw() {
   sh = $('#modal .sheet'); if (sh) sh.scrollTop = st;
 }
 A.mbN = function (el) { mbRead(); MB.n = +el.dataset.v; mbDraw(); };
-function mbTpl() { return { n: MB.n, rows: MB.rows.map(function (r) { return { a: r.a || '', b: r.b || '', f: r.f || '', h: r.h || '', c: r.c || '' }; }), later: MB.later.map(function (l) { return l.map(function (o) { return { f: o.f || '', h: o.h || '', c: o.c || '', sa: +o.sa, sb: +o.sb }; }); }) }; }
+function mbTpl() { return { n: MB.n, rows: MB.rows.map(function (r) { return { a: r.a || '', b: r.b || '', f: r.f || '', h: r.h || '', c: r.c || '' }; }), later: [].concat.apply([], MB.later.map(function (l, r) { return l.map(function (o, i) { return { r: r, i: i, f: o.f || '', h: o.h || '', c: o.c || '', sa: +o.sa, sb: +o.sb }; }); })) }; }
+// Firestore no acepta listas dentro de listas: 'later' se guarda plano y aquí se reconstruye
+function mbLater(L) {
+  var out = [];
+  (L || []).forEach(function (x, k) {
+    if (Array.isArray(x)) { out[k] = x; return; }
+    if (x && x.r != null) { (out[x.r] = out[x.r] || [])[x.i] = x; }
+  });
+  for (var r = 0; r < out.length; r++) { out[r] = out[r] || []; for (var i = 0; i < out[r].length; i++) out[r][i] = out[r][i] || { f: '', h: '', c: '' }; }
+  return out;
+}
 A.mbSave = function () {
   mbRead(); var t = X.T[MB.tid], cr = Object.assign({}, t.cruces || {}); cr[MB.cat] = mbTpl();
   save('torneos', [Object.assign({}, t, { cruces: cr })], 'Cruces guardados').then(function () { closeModal(); render(); }).catch(function () {});
