@@ -310,6 +310,7 @@ tr.out td.nm div{text-decoration:line-through;text-decoration-color:rgba(255,77,
 #pinov{position:fixed;inset:0;z-index:9999;background:rgba(1,6,16,.78);backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px}
 #pinov .pinbox{width:100%;max-width:360px;background:linear-gradient(180deg,#0c2149,#061430);border:1px solid rgba(0,229,255,.45);border-radius:22px;padding:22px 20px;text-align:center;box-shadow:0 0 40px rgba(0,229,255,.25)}
 #pinov .pin{text-align:center;font-size:28px;letter-spacing:.4em}
+.seg.wrap button{height:auto;min-height:44px;padding:8px 10px;white-space:normal;line-height:1.25;font-size:12.5px}
 </style></head><body><script>//---------------------------------------------------------------------
 //
 // QR Code Generator for JavaScript
@@ -3436,6 +3437,10 @@ function scheduleLeague(t, ms, keep) {
     var list = byJ[j], start = 1;
     if (keep) (X.MT[t.id] || []).forEach(function (m) { if (m.fase === 'liga' && m.jornada == j && m.estado === 'fin' && m.turno >= start) start = m.turno + 1; });
     list.forEach(function (m, i) { m._k = (t.cats || []).indexOf(m.cat) * 1000 + i; });
+    if (diasOf(t).length > 1 && t.diasModo !== 'una') {
+      var f0 = list.reduce(function (a, m) { var f = m.adel || m.repro ? null : (m._f0 || m.fecha); return f && (!a || f < a) ? f : a; }, null);
+      if (f0) { var ds = ligaDates(t, f0, 1)[0] || [f0]; var fixed = list.filter(function (m) { return m.adel || m.repro; }); schedJornada(t, list.filter(function (m) { return !m.adel && !m.repro; }), ds, keep); if (fixed.length) schedule(t, fixed, start); return; }
+    }
     schedule(t, list, start);
   });
 }
@@ -3443,10 +3448,10 @@ function genLeague(t, cat) {
   var pairs = pairsOf(t.id, cat);
   if (pairs.length < 2) return Promise.reject(new Error('Se necesitan al menos 2 parejas en ' + cat));
   var rounds = rrRounds(shuffle(pairs.map(function (p) { return p.id; }))), R = rounds.length;
-  var J = Math.max(1, +t.jornadas || R), cada = +t.cada || 7, newM = [];
+  var J = Math.max(1, +t.jornadas || R), cada = +t.cada || 7, newM = [], LD0 = ligaDates(t, t.fecha, J);
   for (var j = 0; j < J; j++) {
     var vuelta = Math.floor(j / R) % 2 === 1;
-    rounds[j % R].forEach(function (pr) { newM.push({ id: uid('m'), torneoId: t.id, cat: cat, fase: 'liga', jornada: j + 1, fecha: addDays(t.fecha, j * cada), pa: vuelta ? pr[1] : pr[0], pb: vuelta ? pr[0] : pr[1], estado: 'pend' }); });
+    rounds[j % R].forEach(function (pr) { newM.push({ id: uid('m'), torneoId: t.id, cat: cat, fase: 'liga', jornada: j + 1, fecha: LD0[j][0], pa: vuelta ? pr[1] : pr[0], pb: vuelta ? pr[0] : pr[1], estado: 'pend' }); });
   }
   var oldIds = matchesOf(t.id, cat).map(function (m) { return m.id; });
   var others = matchesOf(t.id, null, 'liga').filter(function (m) { return m.cat !== cat && m.estado !== 'fin'; }).map(function (m) { return Object.assign({}, m); });
@@ -3824,7 +3829,7 @@ VIEWS.torneoForm = function (rt) {
     '<div class="fld"><label>Sede</label><select class="inp" data-tf="sedeId"><option value="">— Selecciona —</option>' + S.d.sedes.map(function (s) { return '<option value="' + s.id + '"' + (s.id === TF.sedeId ? ' selected' : '') + '>' + h(s.nombre) + '</option>'; }).join('') + '</select></div>' +
     '<div class="grid2"><div class="fld"><label>' + (L ? 'Fecha jornada 1' : 'Fecha') + '</label><input class="inp" type="date" data-tf="fecha" value="' + h(TF.fecha) + '"></div><div class="fld"><label>Hora de inicio</label><input class="inp" type="time" data-tf="hora" value="' + h(TF.hora) + '"></div></div>' +
     '<div class="fld"><label>Canchas a usar</label><input class="inp" type="number" min="1" data-tf="canchas" value="' + h(TF.canchas) + '"></div>' +
-    (L ? '<div class="grid3"><div class="fld"><label>Jornadas</label><input class="inp" type="number" min="1" data-tf="jornadas" value="' + h(TF.jornadas) + '"></div><div class="fld"><label>Cada (días)</label><input class="inp" type="number" min="1" data-tf="cada" value="' + h(TF.cada) + '"></div><div class="fld"><label>Parejas máx.</label><input class="inp" type="number" min="0" data-tf="cupo" value="' + h(TF.cupo || 0) + '"></div></div><div class="xs dim" style="margin:-6px 0 12px">Parejas máx. es por categoría (0 = sin límite). Si hay más jornadas que rivales, se juega ida y vuelta.</div>' : '') +
+    (L ? '<div class="grid3"><div class="fld"><label>Jornadas</label><input class="inp" type="number" min="1" data-tf="jornadas" value="' + h(TF.jornadas) + '"></div><div class="fld"><label>Cada (días)</label><input class="inp" type="number" min="1" data-tf="cada" value="' + h(TF.cada) + '"></div><div class="fld"><label>Parejas máx.</label><input class="inp" type="number" min="0" data-tf="cupo" value="' + h(TF.cupo || 0) + '"></div></div><div class="xs dim" style="margin:-6px 0 12px">Parejas máx. es por categoría (0 = sin límite). Si hay más jornadas que rivales, se juega ida y vuelta.</div>' + tfDiasHTML(TF) : '') +
     '<div class="sm b" style="margin:4px 0 8px;color:var(--neon)">' + (L ? 'Reglas de la liga' : 'Reglas de fase de grupos') + '</div>' + fmtFieldsHTML(TF, 'tf') + poFieldsHTML(L) +
     '<div class="grid2"><div class="fld"><label>Duración de cada partido (min)</label><input class="inp" type="number" min="10" step="5" data-tf="dur" value="' + h(TF.dur) + '"></div><div class="fld"><label>Cambio entre partidos (min)</label><input class="inp" type="number" min="0" step="5" data-tf="desc" value="' + h(TF.desc || 0) + '"></div></div>' +
     '<div class="xs dim" style="margin:-6px 0 12px" id="tfDurTip">' + durTip(TF, L) + '</div>' +
@@ -3906,8 +3911,8 @@ TSUB.partidos = function (t, cat, can) {
 };
 TSUB.tabla = function (t, cat, can) {
   var cs = catStatus(t, cat), cfg = cs.cfg, html = '', np = pairsOf(t.id, cat).length;
-  if (can) html += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri grow" data-a="genLiga" data-t="' + t.id + '" data-c="' + h(cat) + '">' + ICON.dice + (cs.gs.length ? 'Regenerar calendario' : 'Generar calendario') + '</button>' + (cs.gs.length ? '<button class="btn" data-a="reschedL" data-t="' + t.id + '">Reasignar canchas</button>' : '') + '</div>';
-  html += '<div class="xs mut" style="margin:6px 0 10px">' + np + ' parejas · ' + (t.jornadas || 0) + ' jornadas cada ' + (t.cada || 7) + ' días · ' + (cfg.pasan ? 'pasan ' + cfg.pasan + ' a liguilla' : 'sin liguilla') + '</div>';
+  if (can) html += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri grow" data-a="genLiga" data-t="' + t.id + '" data-c="' + h(cat) + '">' + ICON.dice + (cs.gs.length ? 'Regenerar calendario' : 'Generar calendario') + '</button>' + (cs.gs.length ? '<button class="btn" data-a="reschedL" data-t="' + t.id + '">Reasignar canchas</button><button class="btn" data-a="ligaDias" data-t="' + t.id + '">📅 Días de juego</button>' : '') + '</div>';
+  html += '<div class="xs mut" style="margin:6px 0 10px">' + np + ' parejas · ' + (t.jornadas || 0) + ' jornadas ' + (diasOf(t).length ? '· juega ' + diasTxt(t) + (t.diasModo === 'una' || diasOf(t).length < 2 ? '' : ' (jornada repartida)') : 'cada ' + (t.cada || 7) + ' días') + ' · ' + (cfg.pasan ? 'pasan ' + cfg.pasan + ' a liguilla' : 'sin liguilla') + '</div>';
   if (!cs.gs.length) return html + empty('dice', 'Registra las parejas de ' + h(cat) + ' y genera el calendario.');
   html += ligaAddBanner(t, cat, can);
   return html + shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="tabla"', 'Imagen de la tabla actualizada') + groupCard(t, cat, 'Liga', cs) + '<div class="xs dim">Orden: partidos ganados, resultado entre ellos, diferencia de juegos y juegos a favor.' + (cfg.pasan ? ' Al terminar la liga, quedan tachadas las parejas que no entran a liguilla.' : '') + '</div>';
@@ -3923,11 +3928,12 @@ TSUB.jornadas = function (t, cat, can) {
   html += ligaAddBanner(t, cat, can) + reproListHTML(t, cat, can) + adelListHTML(t, cat);
   if (can) html += '<button class="btn sm blk" style="margin:0 0 8px" data-a="schedBulk" data-t="' + t.id + '" data-c="' + h(cat) + '">📋 Horarios y canchas masivos</button>';
   html += shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="jornada" data-n="' + sel + '"', 'Imagen de la jornada ' + sel + (pend[sel] ? ' (partidos)' : ' (resultados)'));
-  var jm = ms.filter(function (m) { return m.jornada === sel; }).sort(function (a, b) { return String(a.hora || '').localeCompare(String(b.hora || '')) || (a.turno || 0) - (b.turno || 0) || (a.cancha || 0) - (b.cancha || 0); });
-  var f = jm[0] && jm[0].fecha;
-  html += '<div class="tl"><b>Jornada ' + sel + '</b>' + (f ? '<span>' + fdate(f) + '</span>' : '') + '<span>' + jm.filter(function (m) { return m.estado === 'fin'; }).length + '/' + jm.length + ' jugados</span><span class="grow"></span>' + (can ? '<button class="btn sm" style="height:28px;font-size:11.5px" data-a="schedEdit" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="jornada" data-n="' + sel + '">✏️ Fecha y horas</button><button class="btn sm" style="height:28px;font-size:11.5px" data-a="advJ" data-t="' + t.id + '" data-n="' + sel + '">📅 Mover jornada</button><button class="btn sm" style="height:28px;font-size:11.5px" data-a="waJornada" data-t="' + t.id + '" data-c="' + h(cat) + '" data-n="' + sel + '">📲 Avisar</button>' : '') + '</div>';
+  var jm = ms.filter(function (m) { return m.jornada === sel; }).sort(function (a, b) { return String(a.fecha || t.fecha).localeCompare(String(b.fecha || t.fecha)) || String(a.hora || '').localeCompare(String(b.hora || '')) || (a.turno || 0) - (b.turno || 0) || (a.cancha || 0) - (b.cancha || 0); });
+  var jfs = []; jm.forEach(function (m) { if (!m.adel && !m.repro && m.fecha && jfs.indexOf(m.fecha) < 0) jfs.push(m.fecha); });
+  var f = jfs.length > 1 ? null : jm[0] && jm[0].fecha, multi = jfs.length > 1;
+  html += '<div class="tl"><b>Jornada ' + sel + '</b>' + (multi ? '<span>' + jfs.map(fdate).join(' y ') + '</span>' : f ? '<span>' + fdate(f) + '</span>' : '') + '<span>' + jm.filter(function (m) { return m.estado === 'fin'; }).length + '/' + jm.length + ' jugados</span><span class="grow"></span>' + (can ? '<button class="btn sm" style="height:28px;font-size:11.5px" data-a="schedEdit" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="jornada" data-n="' + sel + '">✏️ Fecha y horas</button><button class="btn sm" style="height:28px;font-size:11.5px" data-a="advJ" data-t="' + t.id + '" data-n="' + sel + '">📅 Mover jornada</button><button class="btn sm" style="height:28px;font-size:11.5px" data-a="waJornada" data-t="' + t.id + '" data-c="' + h(cat) + '" data-n="' + sel + '">📲 Avisar</button>' : '') + '</div>';
   var lastT = null;
-  jm.forEach(function (m) { var key = m.hora || ('T' + m.turno); if (key !== lastT) { lastT = key; html += '<div class="xs mut" style="margin:10px 2px 6px">' + (m.hora ? '🕒 ' + h(m.hora) : 'Turno ' + (m.turno || '–')) + '</div>'; } html += matchCard(m); });
+  jm.forEach(function (m) { var key = (multi ? m.fecha : '') + (m.hora || ('T' + m.turno)); if (key !== lastT) { lastT = key; html += '<div class="xs mut" style="margin:10px 2px 6px">' + (multi && m.fecha ? '📅 ' + h(fdate(m.fecha)) + ' · ' : '') + (m.hora ? '🕒 ' + h(m.hora) : 'Turno ' + (m.turno || '–')) + '</div>'; } html += matchCard(m); });
   var on = {}; jm.forEach(function (m) { on[m.pa] = 1; on[m.pb] = 1; });
   var rest = pairsOf(t.id, cat).filter(function (p) { return !on[p.id]; });
   if (rest.length) html += '<div class="xs mut" style="margin:10px 2px">Descansa: ' + rest.map(function (p) { return pairName(p); }).join(', ') + '</div>';
@@ -4882,7 +4888,7 @@ A.tfSave = function () {
   if (!TF.nombre.trim()) return toast('Ponle nombre al torneo', true);
   if (!TF.cats.length) return toast('Elige al menos una categoría', true);
   var o = JSON.parse(JSON.stringify(TF)); delete o._for; delete o._durTouched; o.canchas = Math.max(1, +o.canchas || 1); o.dur = +o.dur || 40; o.desc = Math.max(0, +o.desc || 0); o.tipo = o.tipo || 'torneo'; o.fotos = o.fotos || [];
-  if (o.tipo === 'liga') { o.jornadas = Math.max(1, +o.jornadas || 1); o.cada = Math.max(1, +o.cada || 7); o.cupo = Math.max(0, +o.cupo || 0); }
+  if (o.tipo === 'liga') { o.jornadas = Math.max(1, +o.jornadas || 1); o.cada = Math.max(1, +o.cada || 7); o.cupo = Math.max(0, +o.cupo || 0); o.dias = (o.dias || []).map(Number); o.diasModo = o.diasModo === 'una' ? 'una' : 'rep'; }
   save('torneos', [o], o.tipo === 'liga' ? 'Liga guardada' : 'Torneo guardado').then(function (it) { TF = null; go('torneo', { id: it[0].id }, true); }).catch(function () {});
 };
 A.tDel = function (el) { ask('¿Borrar el torneo con todas sus parejas y partidos?', 'Borrar', true).then(function (ok) { if (ok) del('torneos', [el.dataset.id], 'Torneo borrado').then(function () { TF = null; tab('torneos'); }); }); };
@@ -6168,7 +6174,8 @@ function ligaPlanB(t, cat) {
   I.rem.forEach(function (j) { for (var i = 0; i < todo.length; i++) { var pr = todo[i]; if (pr && !busy[j + '|' + pr[0]] && !busy[j + '|' + pr[1]]) { place(pr, j, I.J[j].f); todo[i] = null; } } });
   todo = todo.filter(Boolean);
   var n = 0, ej = I.lastJ;
-  while (todo.length && n < 80) { ej++; n++; var f = addDays(I.lastF, I.cada * n); for (var i = 0; i < todo.length; i++) { var pr = todo[i]; if (pr && !busy[ej + '|' + pr[0]] && !busy[ej + '|' + pr[1]]) { place(pr, ej, f); todo[i] = null; } } todo = todo.filter(Boolean); }
+  var XD = ligaDatesAfter(t, I.lastF, 80);
+  while (todo.length && n < 80) { ej++; n++; var f = XD[n - 1][0]; for (var i = 0; i < todo.length; i++) { var pr = todo[i]; if (pr && !busy[ej + '|' + pr[0]] && !busy[ej + '|' + pr[1]]) { place(pr, ej, f); todo[i] = null; } } todo = todo.filter(Boolean); }
   return { add: out, del: [], extra: n, lastJ: out.reduce(function (a, m) { return Math.max(a, m.jornada); }, I.lastJ) };
 }
 // A: reacomoda todo lo pendiente (sin tocar lo jugado ni los reprogramados) para terminar lo antes posible
@@ -6178,10 +6185,10 @@ function ligaPlanA(t, cat) {
   var need = [];
   for (var a = 0; a < ps.length; a++) for (var b = a + 1; b < ps.length; b++) { var k = [ps[a].id, ps[b].id].sort().join('|'), left = I.vueltas - (done[k] || 0); for (var v = 0; v < left; v++) need.push([ps[a].id, ps[b].id]); }
   // jornadas disponibles: las que faltan (sin los partidos que se van a mover) y luego extra
-  var slots = I.rem.slice(), out = [], n = 0, guard = 0;
+  var slots = I.rem.slice(), out = [], n = 0, guard = 0, XD2 = null;
   var busyFixed = {}; I.ms.forEach(function (m) { if (m.estado === 'fin' || m.repro) { busyFixed[m.jornada + '|' + m.pa] = 1; busyFixed[m.jornada + '|' + m.pb] = 1; } });
   while (need.length && guard++ < 200) {
-    var j, f; if (slots.length) { j = slots.shift(); f = I.J[j].f; } else { n++; j = I.lastJ + n; f = addDays(I.lastF, I.cada * n); }
+    var j, f; if (slots.length) { j = slots.shift(); f = I.J[j].f; } else { n++; j = I.lastJ + n; f = (XD2 = XD2 || ligaDatesAfter(t, I.lastF, 80))[n - 1][0]; }
     var deg = {}; need.forEach(function (e) { deg[e[0]] = (deg[e[0]] || 0) + 1; deg[e[1]] = (deg[e[1]] || 0) + 1; });
     need.sort(function (x, y) { return (deg[y[0]] + deg[y[1]]) - (deg[x[0]] + deg[x[1]]); });
     var used = {}, rest = [];
@@ -6249,6 +6256,84 @@ function adelListHTML(t, cat) {
   return '<div class="card" style="border-color:rgba(0,229,255,.45);margin-bottom:12px;padding:10px 12px"><b style="color:var(--neon)">⏩ Partidos adelantados (' + L.length + ')</b>' +
     L.map(function (m) { return '<div class="xs" style="margin:8px 2px 4px;color:var(--neon)">J' + m.jornada + ' · se juega ' + h(fdate(m.fecha)) + (m.hora ? ' ' + h(m.hora) : '') + ' (era ' + h(fdate(m.adel.de)) + ')</div>' + matchCard(m); }).join('') + '</div>';
 }
+
+// =================== LIGA: DÍAS DE JUEGO ===================
+var DORD = [1, 2, 3, 4, 5, 6, 0], DLARGO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function wday(f) { var p = String(f).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getDay(); }
+function diasOf(t) { return (t.dias || []).map(Number).filter(function (d) { return d >= 0 && d <= 6; }); }
+function diasTxt(t) { var d = diasOf(t); if (!d.length) return ''; var o = DORD.filter(function (x) { return d.indexOf(x) >= 0; }).map(function (x) { return DLARGO[x]; }); return o.length > 1 ? o.slice(0, -1).join(', ') + ' y ' + o[o.length - 1] : o[0]; }
+function nextMonday(f) { var w = wday(f); return addDays(f, ((8 - w) % 7) || 7); }
+// fechas de n jornadas a partir de 'start' -> [[fechas de la jornada 1], ...]
+function ligaDates(t, start, n) {
+  var d = diasOf(t), out = [], f = start, g = 0;
+  if (!d.length) { for (var i = 0; i < n; i++) out.push([addDays(start, i * (+t.cada || 7))]); return out; }
+  if (t.diasModo === 'una') { while (out.length < n && g++ < 4000) { if (d.indexOf(wday(f)) >= 0) out.push([f]); f = addDays(f, 1); } return out; }
+  while (out.length < n && g++ < 4000) {
+    var blk = [], x = f;
+    do { if (d.indexOf(wday(x)) >= 0) blk.push(x); x = addDays(x, 1); } while (wday(x) !== 1);
+    if (blk.length) out.push(blk);
+    f = x;
+  }
+  return out;
+}
+function ligaDatesAfter(t, lastF, n) {
+  if (!diasOf(t).length) return Array.from({ length: n }, function (_, i) { return [addDays(lastF, (+t.cada || 7) * (i + 1))]; });
+  return ligaDates(t, t.diasModo === 'una' ? addDays(lastF, 1) : nextMonday(lastF), n);
+}
+// reparte los partidos de una jornada en sus días y les pone hora/cancha
+function schedJornada(t, list, dates, keep) {
+  var k = Math.max(1, dates.length), q = list.slice().sort(function (a, b) { return (a._k || 0) - (b._k || 0); }), size = Math.ceil(q.length / k);
+  for (var i = 0; i < k; i++) {
+    var ch = q.slice(i * size, (i + 1) * size); if (!ch.length) continue;
+    var f = dates[i], start = 1;
+    if (keep) (X.MT[t.id] || []).forEach(function (m) { if (m.fase === 'liga' && m.estado === 'fin' && (m.fecha || t.fecha) === f && m.turno >= start) start = m.turno + 1; });
+    ch.forEach(function (m) { m.fecha = f; });
+    schedule(t, ch, start);
+  }
+}
+var LD = null;
+A.ligaDias = function (el) {
+  var t = X.T[el.dataset.t];
+  LD = { tid: t.id, dias: diasOf(t).slice(), modo: t.diasModo || 'rep' };
+  ldDraw();
+};
+function ldPlan() {
+  var t = X.T[LD.tid], tt = Object.assign({}, t, { dias: LD.dias, diasModo: LD.modo }), st = ($('#ldF') || {}).value || today();
+  var ps = (X.MT[t.id] || []).filter(function (m) { return m.fase === 'liga' && m.estado !== 'fin' && !m.repro && !m.adel; });
+  var js = []; ps.forEach(function (m) { if (js.indexOf(m.jornada) < 0) js.push(m.jornada); }); js.sort(function (a, b) { return a - b; });
+  var D = ligaDates(tt, st, js.length), out = [];
+  js.forEach(function (j, i) { var L = ps.filter(function (m) { return m.jornada === j; }).map(function (m) { var c = Object.assign({}, m); c._k = (t.cats || []).indexOf(m.cat) * 1000 + (m.turno || 0) * 10 + (m.cancha || 0); return c; }); schedJornada(tt, L, D[i], true); out = out.concat(L); });
+  return { tt: tt, js: js, D: D, out: out, st: st };
+}
+function ldDraw() {
+  var t = X.T[LD.tid], st = ($('#ldF') || {}).value || today();
+  var chips = DORD.map(function (d) { return '<button class="chip ' + (LD.dias.indexOf(d) >= 0 ? 'on' : '') + '" data-a="ldDia" data-d="' + d + '">' + DIAS[d] + '</button>'; }).join('');
+  var pv = '';
+  if (LD.dias.length) { var P = ldPlan(); pv = P.js.length ? '<div class="card" style="padding:10px 12px;margin:6px 0 4px"><div class="xs b" style="margin-bottom:4px">Así quedan las jornadas que faltan (' + P.out.length + ' partidos):</div>' + P.js.slice(0, 8).map(function (j, i) { return '<div class="xs">J' + j + ': ' + P.D[i].map(function (f) { return h(fdate(f)); }).join(' y ') + '</div>'; }).join('') + (P.js.length > 8 ? '<div class="xs dim">…</div>' : '') + '</div>' : '<div class="xs mut">No hay partidos pendientes para mover.</div>'; }
+  modal('<h3>Días de juego</h3><div class="xs mut" style="margin:-6px 0 10px">Elige qué días de la semana se juega. Se aplica a los partidos pendientes desde la fecha que pongas; los jugados, los pendientes por reprogramar y los adelantados no cambian.</div>' +
+    '<div class="chips" style="flex-wrap:wrap;margin-bottom:10px">' + chips + '</div>' +
+    '<div class="seg wrap" style="margin-bottom:10px"><button class="' + (LD.modo !== 'una' ? 'on' : '') + '" data-a="ldModo" data-v="rep">Una jornada por semana, repartida en esos días</button><button class="' + (LD.modo === 'una' ? 'on' : '') + '" data-a="ldModo" data-v="una">Una jornada cada día de juego</button></div>' +
+    '<div class="fld"><label>Aplicar desde</label><input class="inp" type="date" id="ldF" value="' + h(st) + '" data-a="ldRe"></div>' + pv +
+    '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button><button class="btn pri" data-a="ldGo"' + (LD.dias.length ? '' : ' disabled') + '>Aplicar</button></div>');
+  var fi = $('#ldF'); if (fi) fi.onchange = function () { ldDraw(); };
+}
+A.ldDia = function (el) { var d = +el.dataset.d, i = LD.dias.indexOf(d); if (i >= 0) LD.dias.splice(i, 1); else LD.dias.push(d); ldDraw(); };
+A.ldModo = function (el) { LD.modo = el.dataset.v; ldDraw(); };
+A.ldGo = function () {
+  var t = X.T[LD.tid], P = ldPlan();
+  save('torneos', [Object.assign({}, t, { dias: LD.dias.slice(), diasModo: LD.modo })], 'Días de juego: ' + diasTxt(P.tt)).then(function () {
+    return P.out.length ? save('partidos', P.out, P.out.length + ' partidos acomodados en ' + diasTxt(P.tt)) : null;
+  }).then(function () { LD = null; closeModal(); render(); }).catch(function (e) { toast(e.message, true); });
+};
+// en el formulario de la liga
+function tfDiasHTML(TF) {
+  var d = (TF.dias || []).map(Number);
+  return '<div class="fld"><label>Días de juego (opcional)</label><div class="chips" style="flex-wrap:wrap">' + DORD.map(function (x) { return '<button type="button" class="chip ' + (d.indexOf(x) >= 0 ? 'on' : '') + '" data-a="tfDia" data-d="' + x + '">' + DIAS[x] + '</button>'; }).join('') + '</div>' +
+    '<div class="seg wrap" style="margin-top:8px' + (d.length > 1 ? '' : ';display:none') + '" id="tfDM"><button type="button" class="' + (TF.diasModo !== 'una' ? 'on' : '') + '" data-a="tfDM" data-v="rep">Jornada semanal repartida</button><button type="button" class="' + (TF.diasModo === 'una' ? 'on' : '') + '" data-a="tfDM" data-v="una">Una jornada por día</button></div>' +
+    '<div class="xs dim" style="margin-top:4px">Si eliges días, se ignora "Cada (días)". Ej. martes y jueves.</div></div>';
+}
+A.tfDia = function (el) { var TF = TF, d = +el.dataset.d; TF.dias = (TF.dias || []).map(Number); var i = TF.dias.indexOf(d); if (i >= 0) TF.dias.splice(i, 1); else TF.dias.push(d); el.classList.toggle('on'); var dm = $('#tfDM'); if (dm) dm.style.display = TF.dias.length > 1 ? '' : 'none'; };
+A.tfDM = function (el) { TF.diasModo = el.dataset.v; [].forEach.call(el.parentNode.children, function (b) { b.classList.toggle('on', b === el); }); };
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
