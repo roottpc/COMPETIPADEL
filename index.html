@@ -4235,9 +4235,12 @@ function msgGroup(title, ms) {
   if (!ms.length) return '';
   var c = mCtx(ms[0]), fin = ms.every(function (m) { return m.estado === 'fin'; });
   var out = '🎾 *' + c.nombre + '* · ' + title + '\n' + (c.sede ? '📍 ' + c.sede + '\n' : '') + '\n';
+  var fs0 = {}; ms.forEach(function (m) { if (m.fase === 'liga' && !m.adel && !m.repro && m.fecha) fs0[m.fecha] = 1; }); var multiF = Object.keys(fs0).length > 1;
   ms.forEach(function (m) {
     var x = mCtx(m), l = (m.cancha ? 'C' + m.cancha + ' ' : '') + (m.hora && !fin ? m.hora + ' ' : '');
-    out += (m.estado === 'fin' ? '✅ ' : '▫️ ') + l + names(x.A) + (m.estado === 'fin' ? ' *' + scoreStr(m) + '* ' : ' vs ') + names(x.B) + '\n';
+    var dd = m.estado !== 'fin' && m.fase === 'liga' && m.fecha && (m.adel || m.repro || multiF) ? fdate(m.fecha) + ' ' : '';
+    var tg = m.estado !== 'fin' && m.adel ? '⏩ Adelantado (J' + m.jornada + ') ' : m.estado !== 'fin' && m.repro ? '⏸ Pendiente (J' + m.jornada + ') ' : '';
+    out += (m.estado === 'fin' ? '✅ ' : tg ? '' : '▫️ ') + tg + dd + l + names(x.A) + (m.estado === 'fin' ? ' *' + scoreStr(m) + '* ' : ' vs ') + names(x.B) + '\n';
   });
   return out + '\nVer en vivo: ' + appLink();
 }
@@ -4365,7 +4368,7 @@ var BLK = {
         ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = '700 ' + (String(m.c).length > 2 ? 26 : 42) + 'px ' + F1; ctx.fillText(m.c || '–', x + 60, yy + 64);
         ctx.fillStyle = 'rgba(234,247,255,.75)'; ctx.font = '700 13px ' + F2; ctx.fillText(m.cl || 'CANCHA', x + 60, yy + 88); ctx.textAlign = 'left';
         // marcador por set (casillas)
-        var sets = fin ? (Array.isArray(m.sa) ? m.sa.length : 1) : 0, bx = 58, scW = fin ? sets * (bx + 8) : (m.hr ? 150 : 0);
+        var sets = fin ? (Array.isArray(m.sa) ? m.sa.length : 1) : 0, bx = 58, scW = fin ? sets * (bx + 8) : (m.hr || m.dl ? 150 : 0);
         var nx = x + 132, nw = w - 132 - 24 - scW - 12;
         // nombres
         [[m.a, aw, bw, 50], [m.b, bw, aw, 94]].forEach(function (r) {
@@ -4388,9 +4391,16 @@ var BLK = {
               ctx.textAlign = 'left';
             });
           }
-        } else if (m.hr) {
-          rr(ctx, x + w - 20 - 140, yy + hh / 2 - 28, 140, 56, 16); ctx.fillStyle = 'rgba(255,209,102,.14)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,209,102,.6)'; ctx.lineWidth = 2; ctx.stroke();
-          ctx.fillStyle = C.gold; ctx.font = '700 32px ' + F1; ctx.textAlign = 'center'; ctx.fillText(m.hr, x + w - 20 - 70, yy + hh / 2 + 11); ctx.textAlign = 'left';
+        } else if (m.hr || m.dl) {
+          var col = m.ad ? C.neon : C.gold, bg = m.ad ? 'rgba(0,229,255,.14)' : 'rgba(255,209,102,.14)', bd = m.ad ? 'rgba(0,229,255,.7)' : 'rgba(255,209,102,.6)';
+          if (m.dl) {
+            rr(ctx, x + w - 20 - 140, yy + hh / 2 - 44, 140, 88, 16); ctx.fillStyle = bg; ctx.fill(); ctx.strokeStyle = bd; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.font = '700 17px ' + F2; ctx.fillText(m.dl, x + w - 20 - 70, yy + hh / 2 - 14);
+            ctx.font = '700 32px ' + F1; ctx.fillText(m.hr || '—', x + w - 20 - 70, yy + hh / 2 + 26); ctx.textAlign = 'left';
+          } else {
+            rr(ctx, x + w - 20 - 140, yy + hh / 2 - 28, 140, 56, 16); ctx.fillStyle = bg; ctx.fill(); ctx.strokeStyle = bd; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = col; ctx.font = '700 32px ' + F1; ctx.textAlign = 'center'; ctx.fillText(m.hr, x + w - 20 - 70, yy + hh / 2 + 11); ctx.textAlign = 'left';
+          }
         }
       });
     }
@@ -4648,8 +4658,14 @@ function imgTorneoSpecs(t, kind, cat, n) {
     return Object.assign(base, { kicker: 'Parejas inscritas · ' + ps.length + (t.cupo > 0 ? '/' + t.cupo : ''), pages: chunk(ps, 24).map(function (ch, pi) { return [{ type: 'table', title: 'Parejas ' + cat, cols: ['#', 'Pareja', 'ELO'], hiLast: true, cw: 100, rows: ch.map(function (p, i) { return { v: [String(pi * 24 + i + 1), pName(p.j1, true) + ' / ' + pName(p.j2, true), String(pairElo(p))] }; }) }]; }) });
   }
   if (kind === 'jornada') {
-    var j = n || curJornada(t), ms = matchesOf(t.id, cat, 'liga').filter(function (m) { return m.jornada === j; }).sort(function (a, b) { return String(a.hora || '').localeCompare(String(b.hora || '')) || a.cancha - b.cancha; });
-    return Object.assign(base, { sub: (sd ? sd.nombre : '') + (cat ? (sd ? ' · ' : '') + cat : ''), kicker: 'Jornada ' + j + (ms[0] && ms[0].fecha ? ' · ' + fdate(ms[0].fecha) : ''), pages: chunk(ms.map(imgMatch), 12).map(function (l) { return [{ type: 'matches', title: 'Partidos ' + cat, list: l }]; }) });
+    var J = jornadaShare(t, cat, n || curJornada(t)), j = J.j;
+    var blocks = [{ type: 'matches', title: 'Partidos ' + cat, list: J.ms.map(function (m) { return imgMatchJ(t, m, J.multi); }) }];
+    if (J.adel.length) blocks.push({ type: 'matches', title: '⏩ Adelantados de otras jornadas', list: J.adel.map(function (m) { return imgMatchJ(t, m, true); }) });
+    if (J.repro.length) blocks.push({ type: 'matches', title: '⏸ Pendientes de jornadas anteriores', list: J.repro.map(function (m) { return imgMatchJ(t, m, true); }) });
+    var pages = [], cur = [], cnt = 0;
+    blocks.forEach(function (b) { chunk(b.list, 12).forEach(function (l, i) { if (cnt + l.length > 12 && cur.length) { pages.push(cur); cur = []; cnt = 0; } cur.push({ type: 'matches', title: i ? b.title + ' (cont.)' : b.title, list: l }); cnt += l.length + 1; }); });
+    if (cur.length) pages.push(cur);
+    return Object.assign(base, { sub: (sd ? sd.nombre : '') + (cat ? (sd ? ' · ' : '') + cat : ''), kicker: 'Jornada ' + j + (J.fechas.length ? ' · ' + J.fechas.map(fdate).join(' y ') : ''), pages: pages });
   }
   if (kind === 'turno') {
     var pend = matchesOf(t.id, cat).filter(function (m) { return m.pa && m.pb && m.estado !== 'bye' && (n ? true : m.estado === 'pend'); }), tn = n || Math.min.apply(null, pend.map(function (m) { return m.turno || 999; }));
@@ -4690,6 +4706,26 @@ function imgSedeRankSpec(sid) {
 }
 function shareBar(attrs, label) { return '<button class="btn sm blk" style="margin:2px 0 12px;background:rgba(37,211,102,.1);border-color:rgba(37,211,102,.45)" data-a="img" ' + attrs + '>🖼 ' + label + '</button>'; }
 function shareMini(attrs) { return '<button class="btn sm" style="height:28px;font-size:11.5px;padding:0 10px" data-a="img" ' + attrs + '>🖼</button>'; }
+
+// partidos para compartir de una jornada: los suyos + adelantados de otras jornadas + pendientes reprogramados
+function jornadaShare(t, cat, j) {
+  var all = matchesOf(t.id, cat, 'liga'), key = function (m) { return String(m.fecha || t.fecha || '9') + ' ' + String(m.hora || '99'); };
+  var ms = all.filter(function (m) { return m.jornada === j; }).sort(function (a, b) { return key(a).localeCompare(key(b)) || a.cancha - b.cancha; });
+  var fechas = []; ms.forEach(function (m) { if (!m.adel && !m.repro && m.fecha && fechas.indexOf(m.fecha) < 0) fechas.push(m.fecha); }); fechas.sort();
+  var adel = all.filter(function (m) { return m.adel && m.jornada > j && m.estado !== 'fin'; }).sort(function (a, b) { return key(a).localeCompare(key(b)); });
+  var repro = all.filter(function (m) { return m.repro && m.fecha && m.jornada < j && m.estado !== 'fin'; }).sort(function (a, b) { return key(a).localeCompare(key(b)); });
+  return { j: j, ms: ms, fechas: fechas, multi: fechas.length > 1, adel: adel, repro: repro };
+}
+function dShort(f) { var p = String(f).split('-'); if (p.length < 3) return ''; var d = new Date(+p[0], +p[1] - 1, +p[2]); return (DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]).toUpperCase(); }
+function imgMatchJ(t, m, showDay) {
+  var x = imgMatch(m);
+  if (m.estado === 'fin') return x;
+  if (m.adel) { x.ad = 1; x.dl = '⏩ ' + dShort(m.fecha); }
+  else if (m.repro) x.dl = m.fecha ? '⏸ ' + dShort(m.fecha) : '⏸ PENDIENTE';
+  else if (showDay && m.fecha) x.dl = dShort(m.fecha);
+  if (m.jornada && (m.adel || m.repro) && showDay) x.cl = 'CANCHA · J' + m.jornada;
+  return x;
+}
 
 // =================== MODAL DE MARCADOR ===================
 var SC = null;
@@ -5043,7 +5079,7 @@ A.installX = function () { lsSet('cp_inst_x', '1'); render(); };
 // whatsapp
 A.waMatch = function (el) { var m = X.M[el.dataset.id]; var c = mCtx(m); waModal(c.nombre + ' · ' + c.fase + (m.cancha ? ' · Cancha ' + m.cancha : ''), [m]); };
 A.waTurno = function (el) { var t = X.T[el.dataset.t], n = +el.dataset.n; var ms = matchesOf(t.id, el.dataset.c).filter(function (m) { return m.turno === n && m.estado !== 'bye'; }); waModal(el.dataset.c + ' · Turno ' + n + (ms[0] && ms[0].hora ? ' · ' + ms[0].hora : ''), ms, 'data-k="t" data-t="' + t.id + '" data-c="' + h(el.dataset.c) + '" data-x="turno" data-n="' + n + '"'); };
-A.waJornada = function (el) { var t = X.T[el.dataset.t], n = +el.dataset.n; var ms = matchesOf(t.id, el.dataset.c, 'liga').filter(function (m) { return m.jornada === n; }).sort(function (a, b) { return (a.turno || 0) - (b.turno || 0); }); waModal(el.dataset.c + ' · Jornada ' + n + (ms[0] && ms[0].fecha ? ' · ' + fdate(ms[0].fecha) : ''), ms, 'data-k="t" data-t="' + t.id + '" data-c="' + h(el.dataset.c) + '" data-x="jornada" data-n="' + n + '"'); };
+A.waJornada = function (el) { var t = X.T[el.dataset.t], n = +el.dataset.n, J = jornadaShare(t, el.dataset.c, n); var ms = J.ms.concat(J.adel, J.repro); waModal(el.dataset.c + ' · Jornada ' + n + (J.fechas.length ? ' · ' + J.fechas.map(fdate).join(' y ') : ''), ms, 'data-k="t" data-t="' + t.id + '" data-c="' + h(el.dataset.c) + '" data-x="jornada" data-n="' + n + '"'); };
 A.waRonda = function (el) { var r = X.R[el.dataset.r], n = +el.dataset.n; var ms = (X.MR[r.id] || []).filter(function (m) { return m.ronda === n; }).sort(function (a, b) { return a.cancha - b.cancha; }); waModal('Ronda ' + n, ms, 'data-k="retaR" data-r="' + r.id + '" data-n="' + n + '"'); };
 A.waCopy = function () { try { navigator.clipboard.writeText(WA_TEXT).then(function () { toast('Mensaje copiado'); }, function () { toast('No se pudo copiar', true); }); } catch (e) { toast('No se pudo copiar', true); } };
 // imágenes
