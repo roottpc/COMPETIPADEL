@@ -3860,6 +3860,7 @@ TSUB.parejas = function (t, cat, can) {
   var ps = pairsOf(t.id, cat).slice().sort(function (a, b) { return pairElo(b) - pairElo(a); });
   var q = (S.filt['tq' + t.id] || '').toLowerCase();
   var html = ps.length ? shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="parejas"', 'Imagen de las parejas inscritas') : '';
+  html += ligaAddBanner(t, cat, can);
   if (can) html += '<button class="btn blk" style="margin-bottom:8px;background:rgba(37,211,102,.1);border-color:rgba(37,211,102,.45)" data-a="soyShare" data-t="' + t.id + '">🔗 Link para que los jugadores se registren</button>';
   if (can) html += '<div class="row" style="gap:8px"><button class="btn pri grow" data-a="pairAdd" data-t="' + t.id + '" data-c="' + h(cat) + '">' + ICON.plus + 'Agregar pareja</button><button class="btn" data-a="pairBulk" data-t="' + t.id + '" data-c="' + h(cat) + '">Carga masiva</button></div>';
   html += '<div class="row" style="margin:12px 0 4px"><div class="grow sm mut"><b style="color:#fff">' + ps.length + (t.cupo > 0 ? ' / ' + t.cupo : '') + '</b> parejas en ' + h(cat) + ' · <b style="color:#fff">' + pairsOf(t.id).length + '</b> en total</div></div>';
@@ -3908,6 +3909,7 @@ TSUB.tabla = function (t, cat, can) {
   if (can) html += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri grow" data-a="genLiga" data-t="' + t.id + '" data-c="' + h(cat) + '">' + ICON.dice + (cs.gs.length ? 'Regenerar calendario' : 'Generar calendario') + '</button>' + (cs.gs.length ? '<button class="btn" data-a="reschedL" data-t="' + t.id + '">Reasignar canchas</button>' : '') + '</div>';
   html += '<div class="xs mut" style="margin:6px 0 10px">' + np + ' parejas · ' + (t.jornadas || 0) + ' jornadas cada ' + (t.cada || 7) + ' días · ' + (cfg.pasan ? 'pasan ' + cfg.pasan + ' a liguilla' : 'sin liguilla') + '</div>';
   if (!cs.gs.length) return html + empty('dice', 'Registra las parejas de ' + h(cat) + ' y genera el calendario.');
+  html += ligaAddBanner(t, cat, can);
   return html + shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="tabla"', 'Imagen de la tabla actualizada') + groupCard(t, cat, 'Liga', cs) + '<div class="xs dim">Orden: partidos ganados, resultado entre ellos, diferencia de juegos y juegos a favor.' + (cfg.pasan ? ' Al terminar la liga, quedan tachadas las parejas que no entran a liguilla.' : '') + '</div>';
 };
 TSUB.jornadas = function (t, cat, can) {
@@ -3918,12 +3920,12 @@ TSUB.jornadas = function (t, cat, can) {
   var def = null; for (var i = 1; i <= J; i++) if (pend[i]) { def = i; break; }
   var sel = +S.filt['tj' + t.id + cat] || def || J;
   html += '<div class="chips">' + Array.from({ length: J }, function (_, i) { var n = i + 1; return '<button class="chip ' + (n === sel ? 'on' : '') + '" data-a="filt" data-k="tj' + t.id + h(cat) + '" data-v="' + n + '">J' + n + (pend[n] ? '' : ' ✓') + (rp[n] ? ' ⏸' : '') + '</button>'; }).join('') + '</div>';
-  html += reproListHTML(t, cat, can);
+  html += ligaAddBanner(t, cat, can) + reproListHTML(t, cat, can) + adelListHTML(t, cat);
   if (can) html += '<button class="btn sm blk" style="margin:0 0 8px" data-a="schedBulk" data-t="' + t.id + '" data-c="' + h(cat) + '">📋 Horarios y canchas masivos</button>';
   html += shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="jornada" data-n="' + sel + '"', 'Imagen de la jornada ' + sel + (pend[sel] ? ' (partidos)' : ' (resultados)'));
   var jm = ms.filter(function (m) { return m.jornada === sel; }).sort(function (a, b) { return String(a.hora || '').localeCompare(String(b.hora || '')) || (a.turno || 0) - (b.turno || 0) || (a.cancha || 0) - (b.cancha || 0); });
   var f = jm[0] && jm[0].fecha;
-  html += '<div class="tl"><b>Jornada ' + sel + '</b>' + (f ? '<span>' + fdate(f) + '</span>' : '') + '<span>' + jm.filter(function (m) { return m.estado === 'fin'; }).length + '/' + jm.length + ' jugados</span><span class="grow"></span>' + (can ? '<button class="btn sm" style="height:28px;font-size:11.5px" data-a="schedEdit" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="jornada" data-n="' + sel + '">✏️ Fecha y horas</button><button class="btn sm" style="height:28px;font-size:11.5px" data-a="waJornada" data-t="' + t.id + '" data-c="' + h(cat) + '" data-n="' + sel + '">📲 Avisar</button>' : '') + '</div>';
+  html += '<div class="tl"><b>Jornada ' + sel + '</b>' + (f ? '<span>' + fdate(f) + '</span>' : '') + '<span>' + jm.filter(function (m) { return m.estado === 'fin'; }).length + '/' + jm.length + ' jugados</span><span class="grow"></span>' + (can ? '<button class="btn sm" style="height:28px;font-size:11.5px" data-a="schedEdit" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="jornada" data-n="' + sel + '">✏️ Fecha y horas</button><button class="btn sm" style="height:28px;font-size:11.5px" data-a="advJ" data-t="' + t.id + '" data-n="' + sel + '">📅 Mover jornada</button><button class="btn sm" style="height:28px;font-size:11.5px" data-a="waJornada" data-t="' + t.id + '" data-c="' + h(cat) + '" data-n="' + sel + '">📲 Avisar</button>' : '') + '</div>';
   var lastT = null;
   jm.forEach(function (m) { var key = m.hora || ('T' + m.turno); if (key !== lastT) { lastT = key; html += '<div class="xs mut" style="margin:10px 2px 6px">' + (m.hora ? '🕒 ' + h(m.hora) : 'Turno ' + (m.turno || '–')) + '</div>'; } html += matchCard(m); });
   var on = {}; jm.forEach(function (m) { on[m.pa] = 1; on[m.pb] = 1; });
@@ -4703,6 +4705,7 @@ function scoreModal(id) {
     (t ? '<div class="grid2" style="margin-top:14px">' + (m.fase === 'liga' ? '<div class="fld"><label>Fecha</label><input class="inp" type="date" id="scF" value="' + h(m.fecha || '') + '"></div>' : '') + '<div class="fld"><label>Hora</label><input class="inp" type="time" id="scH" value="' + h(m.hora || '') + '"></div></div>' : '') +
     (t ? '<div class="fld"><label>Cancha</label><select class="inp" id="scC">' + Array.from({ length: C }, function (_, i) { return '<option value="' + (i + 1) + '"' + (+SC.cancha === i + 1 ? ' selected' : '') + '>Cancha ' + (i + 1) + '</option>'; }).join('') + '</select></div>' : '') +
     '<button class="btn blk" style="margin-top:12px;background:rgba(37,211,102,.12);border-color:rgba(37,211,102,.45)" data-a="waMatch" data-id="' + m.id + '">Avisar por WhatsApp</button>' +
+    (t && m.fase === 'liga' && m.estado !== 'fin' ? '<button class="btn blk" style="margin-top:8px;background:rgba(0,229,255,.08);border-color:rgba(0,229,255,.4)" data-a="adelAsk" data-id="' + m.id + '">⏩ ' + (m.adel ? 'Partido adelantado · cambiar' : 'Adelantar este partido') + '</button>' : '') +
     (t && m.fase === 'liga' && m.estado !== 'fin' ? '<button class="btn blk" style="margin-top:8px;background:rgba(255,209,102,.1);border-color:rgba(255,209,102,.45)" data-a="reproAsk" data-id="' + m.id + '">⏸ No se jugó · pendiente / reprogramar</button>' : '') +
     '<div class="acts">' + (m.estado === 'fin' ? '<button class="btn bad" data-a="scClear">Borrar</button>' : '<button class="btn ghost" data-a="close">Cancelar</button>') + '<button class="btn pri" data-a="scSave">Guardar</button></div>');
   if (F.sets) { setsUpd(); setTimeout(function () { var i = $('#modal input[data-ss]'); if (i && !hasSets(m)) i.focus(); }, 80); }
@@ -5391,6 +5394,7 @@ function pairTimeIssue(m, hora, P, dur) {
 A.pairTime = function (el) {
   var p = X.P[el.dataset.id]; if (!p) return;
   modal('<h3>Horario de la pareja</h3><div class="sm b" style="margin:-4px 0 4px">' + pairName(p, true) + '</div><div class="xs mut" style="margin-bottom:12px">Si esta pareja solo puede a ciertas horas, ponlo aquí. Al sortear o reasignar canchas la app le acomoda sus partidos dentro de ese horario, y te avisa si un partido queda fuera.</div>' +
+    '<div class="fld"><label>Solo puede a esta hora (rápido)</label><div class="row" style="gap:8px"><input class="inp" type="time" id="ptX" style="flex:1"><button class="btn sm" data-a="ptFix" data-id="' + p.id + '">Usar</button></div><div class="xs dim">Llena "desde" y "hasta" para que su partido caiga justo a esa hora.</div></div>' +
     '<div class="grid2"><div class="fld"><label>Puede desde</label><input class="inp" type="time" id="ptD" value="' + h(p.hd || '') + '"></div><div class="fld"><label>Debe terminar antes de</label><input class="inp" type="time" id="ptH" value="' + h(p.hh || '') + '"></div></div>' +
     '<div class="fld"><label>Nota (opcional)</label><input class="inp" id="ptN" value="' + h(p.hn || '') + '" placeholder="Ej. sale de trabajar a las 8"></div>' +
     '<div class="acts">' + (pairWin(p) ? '<button class="btn bad" data-a="ptSave" data-id="' + p.id + '" data-clr="1">Quitar</button>' : '<button class="btn ghost" data-a="close">Cancelar</button>') + '<button class="btn pri" data-a="ptSave" data-id="' + p.id + '">Guardar</button></div>');
@@ -6104,6 +6108,147 @@ A.mbGen = function () {
       .then(function () { MB = null; closeModal(); S.filt['t' + t.id] = 'cuadro'; render(); }).catch(function (e) { toast(e.message, true); });
   });
 };
+
+A.ptFix = function (el) {
+  var p = X.P[el.dataset.id], t = X.T[p.torneoId], x = $('#ptX').value; if (!x) return toast('Pon la hora', true);
+  $('#ptD').value = x; $('#ptH').value = addMin(x, (+t.dur || 40) + 5);
+};
+
+// =================== LIGA: ADELANTAR / MOVER JORNADA ===================
+A.advJ = function (el) {
+  var t = X.T[el.dataset.t], j = +el.dataset.n;
+  var ms = (X.MT[t.id] || []).filter(function (m) { return m.fase === 'liga' && m.jornada === j && !m.repro && !m.adel; });
+  var f0 = (ms[0] || {}).fecha || t.fecha;
+  var later = (X.MT[t.id] || []).filter(function (m) { return m.fase === 'liga' && m.jornada > j && m.estado !== 'fin' && !m.repro; }).length;
+  modal('<h3>Mover jornada ' + j + ' completa</h3><div class="xs mut" style="margin:-6px 0 12px">Hoy está el <b>' + h(fdate(f0)) + '</b>. Pon la nueva fecha para adelantarla (o atrasarla). Se mueven todos los partidos pendientes de la jornada, en todas las categorías; los que ya se jugaron, los pendientes y los adelantados no cambian. Para mover solo el partido de una pareja, toca ese partido → ⏩ Adelantar este partido.</div>' +
+    '<div class="fld"><label>Nueva fecha</label><input class="inp" type="date" id="ajF" value="' + h(today()) + '"></div>' +
+    (later ? '<label class="sm" style="display:flex;gap:10px;align-items:center;margin:4px 0 8px;cursor:pointer"><input type="checkbox" id="ajNext" checked> Recorrer también las jornadas siguientes (' + later + ' partidos) los mismos días</label>' : '') +
+    '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button><button class="btn pri" data-a="advJGo" data-t="' + t.id + '" data-n="' + j + '" data-f0="' + h(f0) + '">Mover jornada</button></div>');
+};
+function dayDiff(a, b) { var p = function (x) { var q = String(x).split('-'); return Date.UTC(+q[0], +q[1] - 1, +q[2]); }; return Math.round((p(b) - p(a)) / 86400000); }
+A.advJGo = function (el) {
+  var t = X.T[el.dataset.t], j = +el.dataset.n, f0 = el.dataset.f0, nf = $('#ajF').value, nx = $('#ajNext') && $('#ajNext').checked;
+  if (!nf) return toast('Elige la fecha', true);
+  var dd = dayDiff(f0, nf); if (!dd) return toast('Es la misma fecha', true);
+  var out = (X.MT[t.id] || []).filter(function (m) { return m.fase === 'liga' && m.estado !== 'fin' && !m.repro && !m.adel && (m.jornada === j || (nx && m.jornada > j)); })
+    .map(function (m) { return Object.assign({}, m, { fecha: addDays(m.fecha || t.fecha, dd) }); });
+  if (!out.length) return toast('No hay partidos pendientes en esa jornada', true);
+  save('partidos', out, 'Jornada ' + j + ' movida al ' + fdate(nf) + (nx ? ' (y las siguientes ' + (dd < 0 ? -dd + ' días antes' : dd + ' días después') + ')' : '')).then(function () { closeModal(); render(); }).catch(function () {});
+};
+
+// =================== LIGA: METER PAREJAS NUEVAS AL CALENDARIO ===================
+function ligaNewPairs(t, cat) {
+  var ms = matchesOf(t.id, cat, 'liga'); if (!ms.length) return [];
+  var has = {}; ms.forEach(function (m) { has[m.pa] = 1; has[m.pb] = 1; });
+  return pairsOf(t.id, cat).filter(function (p) { return !has[p.id]; });
+}
+function ligaInfo(t, cat) {
+  var ms = matchesOf(t.id, cat, 'liga'), cnt = {};
+  ms.forEach(function (m) { var k = [m.pa, m.pb].sort().join('|'); cnt[k] = (cnt[k] || 0) + 1; });
+  var vueltas = Math.max(1, Math.max.apply(null, Object.keys(cnt).map(function (k) { return cnt[k]; }).concat([1])));
+  var J = {}; (X.MT[t.id] || []).forEach(function (m) { if (m.fase === 'liga') { var x = J[m.jornada] = J[m.jornada] || { f: m.fecha || t.fecha, pend: 0, f0: null }; if (!m.repro && (!x.f0 || (m.fecha || t.fecha) < x.f0)) x.f0 = m.fecha || t.fecha; if (m.estado !== 'fin' && !m.repro) x.pend++; } });
+  Object.keys(J).forEach(function (k) { if (J[k].f0) J[k].f = J[k].f0; });
+  var js = Object.keys(J).map(Number).sort(function (a, b) { return a - b; }), cur = null;
+  js.forEach(function (j) { if (cur === null && J[j].pend) cur = j; });
+  var rem = js.filter(function (j) { return cur !== null && j >= cur; });
+  var lastJ = js[js.length - 1] || 0;
+  return { ms: ms, vueltas: vueltas, J: J, rem: rem, lastJ: lastJ, lastF: (J[lastJ] || {}).f || t.fecha, cada: +t.cada || 7 };
+}
+function ligaTimes(t, newM) {
+  var byJ = {}; newM.forEach(function (m) { (byJ[m.jornada] = byJ[m.jornada] || []).push(m); });
+  var keep = {}; newM.forEach(function (m) { keep[m.id] = 1; });
+  Object.keys(byJ).forEach(function (j) { var st = 0; (X.MT[t.id] || []).forEach(function (m) { if (m.fase === 'liga' && m.jornada == j && !keep[m.id] && m.turno > st) st = m.turno; }); byJ[j].forEach(function (m, i) { m._k = i; }); schedule(t, byJ[j], st + 1); });
+}
+// B: solo los partidos de las nuevas, sin mover a nadie
+function ligaPlanB(t, cat) {
+  var I = ligaInfo(t, cat), nps = ligaNewPairs(t, cat), olds = pairsOf(t.id, cat).filter(function (p) { return nps.indexOf(p) < 0; });
+  var todo = []; nps.forEach(function (p, k) { olds.concat(nps.slice(k + 1)).forEach(function (o) { for (var v = 0; v < I.vueltas; v++) todo.push([p.id, o.id]); }); });
+  var busy = {}; I.ms.forEach(function (m) { busy[m.jornada + '|' + m.pa] = 1; busy[m.jornada + '|' + m.pb] = 1; });
+  var out = [], place = function (pr, j, f) { busy[j + '|' + pr[0]] = 1; busy[j + '|' + pr[1]] = 1; out.push({ id: uid('m'), torneoId: t.id, cat: cat, fase: 'liga', jornada: j, fecha: f, pa: pr[0], pb: pr[1], estado: 'pend' }); };
+  I.rem.forEach(function (j) { for (var i = 0; i < todo.length; i++) { var pr = todo[i]; if (pr && !busy[j + '|' + pr[0]] && !busy[j + '|' + pr[1]]) { place(pr, j, I.J[j].f); todo[i] = null; } } });
+  todo = todo.filter(Boolean);
+  var n = 0, ej = I.lastJ;
+  while (todo.length && n < 80) { ej++; n++; var f = addDays(I.lastF, I.cada * n); for (var i = 0; i < todo.length; i++) { var pr = todo[i]; if (pr && !busy[ej + '|' + pr[0]] && !busy[ej + '|' + pr[1]]) { place(pr, ej, f); todo[i] = null; } } todo = todo.filter(Boolean); }
+  return { add: out, del: [], extra: n, lastJ: out.reduce(function (a, m) { return Math.max(a, m.jornada); }, I.lastJ) };
+}
+// A: reacomoda todo lo pendiente (sin tocar lo jugado ni los reprogramados) para terminar lo antes posible
+function ligaPlanA(t, cat) {
+  var I = ligaInfo(t, cat), ps = pairsOf(t.id, cat), done = {}, del = [];
+  I.ms.forEach(function (m) { var k = [m.pa, m.pb].sort().join('|'); if (m.estado === 'fin' || m.repro) done[k] = (done[k] || 0) + 1; else del.push(m.id); });
+  var need = [];
+  for (var a = 0; a < ps.length; a++) for (var b = a + 1; b < ps.length; b++) { var k = [ps[a].id, ps[b].id].sort().join('|'), left = I.vueltas - (done[k] || 0); for (var v = 0; v < left; v++) need.push([ps[a].id, ps[b].id]); }
+  // jornadas disponibles: las que faltan (sin los partidos que se van a mover) y luego extra
+  var slots = I.rem.slice(), out = [], n = 0, guard = 0;
+  var busyFixed = {}; I.ms.forEach(function (m) { if (m.estado === 'fin' || m.repro) { busyFixed[m.jornada + '|' + m.pa] = 1; busyFixed[m.jornada + '|' + m.pb] = 1; } });
+  while (need.length && guard++ < 200) {
+    var j, f; if (slots.length) { j = slots.shift(); f = I.J[j].f; } else { n++; j = I.lastJ + n; f = addDays(I.lastF, I.cada * n); }
+    var deg = {}; need.forEach(function (e) { deg[e[0]] = (deg[e[0]] || 0) + 1; deg[e[1]] = (deg[e[1]] || 0) + 1; });
+    need.sort(function (x, y) { return (deg[y[0]] + deg[y[1]]) - (deg[x[0]] + deg[x[1]]); });
+    var used = {}, rest = [];
+    need.forEach(function (e) { if (!used[e[0]] && !used[e[1]] && !busyFixed[j + '|' + e[0]] && !busyFixed[j + '|' + e[1]]) { used[e[0]] = used[e[1]] = 1; out.push({ id: uid('m'), torneoId: t.id, cat: cat, fase: 'liga', jornada: j, fecha: f, pa: e[0], pb: e[1], estado: 'pend' }); } else rest.push(e); });
+    need = rest;
+  }
+  return { add: out, del: del, extra: n, lastJ: out.reduce(function (a, m) { return Math.max(a, m.jornada); }, I.lastJ) };
+}
+var LA = null;
+A.ligaAdd = function (el) {
+  var t = X.T[el.dataset.t], cat = el.dataset.c, nps = ligaNewPairs(t, cat);
+  if (!nps.length) return toast('No hay parejas nuevas', true);
+  var pa = ligaPlanA(t, cat), pb = ligaPlanB(t, cat), I = ligaInfo(t, cat);
+  LA = { tid: t.id, cat: cat, A: pa, B: pb };
+  var fin = function (p) { var lj = p.lastJ, f = null; p.add.forEach(function (m) { if (m.jornada === lj) f = m.fecha; }); return 'Termina en la jornada ' + lj + (f ? ' (' + fdate(f) + ')' : '') + (p.extra ? ' · ' + p.extra + ' jornada(s) extra' : ' · sin jornadas extra'); };
+  modal('<h3>Meter parejas nuevas</h3><div class="xs mut" style="margin:-6px 0 12px">' + nps.map(function (p) { return h(sbPair(p)); }).join(' · ') + '. Los partidos ya jugados y los reprogramados no cambian.</div>' +
+    '<button class="btn blk pri" style="height:auto;padding:14px;text-align:left;white-space:normal;display:block;line-height:1.35" data-a="ligaGo" data-p="A"><div><div class="b">Reacomodar lo que falta (recomendado)</div><div class="xs" style="opacity:.85;margin-top:4px">Vuelve a acomodar los partidos pendientes de ' + h(cat) + ' para que todos jueguen contra todos y la liga termine lo antes posible. Algunos rivales de las próximas jornadas pueden cambiar. ' + fin(pa) + '.</div></div></button>' +
+    '<button class="btn blk" style="height:auto;padding:14px;text-align:left;margin-top:10px;white-space:normal;display:block;line-height:1.35" data-a="ligaGo" data-p="B"><div><div class="b">Solo agregar sus partidos</div><div class="xs" style="opacity:.8;margin-top:4px">Nadie más cambia de rival; las nuevas juegan donde haya hueco y lo demás va en jornadas extra al final. ' + fin(pb) + '.</div></div></button>' +
+    '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button></div>');
+};
+A.ligaGo = function (el) {
+  var t = X.T[LA.tid], plan = LA[el.dataset.p], cat = LA.cat;
+  ligaTimes(t, plan.add);
+  var ch = plan.del.length ? del('partidos', plan.del) : Promise.resolve();
+  ch.then(function () { return save('partidos', plan.add, plan.add.length + ' partidos en el calendario'); }).then(function () { LA = null; closeModal(); S.filt['t' + t.id] = 'jornadas'; render(); }).catch(function (e) { toast(e.message, true); });
+};
+function ligaAddBanner(t, cat, can) {
+  if (!isLiga(t) || !can) return '';
+  var nps = ligaNewPairs(t, cat); if (!nps.length) return '';
+  return '<div class="card" style="border-color:rgba(255,209,102,.55);margin:8px 0 12px;padding:12px 14px"><div class="sm b" style="color:var(--gold)">' + nps.length + ' pareja(s) sin partidos en el calendario</div><div class="xs mut" style="margin:4px 0 10px">' + nps.map(function (p) { return h(sbPair(p)); }).join(' · ') + '. Métela(s) sin borrar resultados: juegan en las jornadas que faltan y, si no alcanza, se agregan jornadas al final.</div><button class="btn sm pri blk" data-a="ligaAdd" data-t="' + t.id + '" data-c="' + h(cat) + '">Meter al calendario</button></div>';
+}
+
+// =================== LIGA: ADELANTAR UN PARTIDO (una pareja) ===================
+A.adelAsk = function (el) {
+  var m = X.M[el.dataset.id], t = X.T[m.torneoId], C = Math.max(1, +t.canchas || 1), a = m.adel;
+  modal('<h3>Adelantar partido</h3><div class="sm b">' + pairName(X.P[m.pa], true) + '</div><div class="xs mut">vs</div><div class="sm b" style="margin-bottom:6px">' + pairName(X.P[m.pb], true) + '</div>' +
+    '<div class="xs mut" style="margin-bottom:12px">Jornada ' + m.jornada + ' · ' + (a ? 'originalmente era ' + h(fdate(a.de)) + (a.dh ? ' ' + h(a.dh) : '') : 'está para el ' + h(fdate(m.fecha || t.fecha)) + (m.hora ? ' ' + h(m.hora) : '')) + '. Solo se mueve este partido; el resto de la jornada sigue igual y el resultado cuenta para la jornada ' + m.jornada + '.</div>' +
+    '<div class="grid2"><div class="fld"><label>Nueva fecha</label><input class="inp" type="date" id="adF" value="' + h(a ? m.fecha : today()) + '"></div><div class="fld"><label>Hora</label><input class="inp" type="time" id="adH" value="' + h(a ? m.hora || '' : '') + '"></div></div>' +
+    '<div class="fld"><label>Cancha</label><select class="inp" id="adC">' + Array.from({ length: C }, function (_, k) { return '<option value="' + (k + 1) + '"' + (+m.cancha === k + 1 ? ' selected' : '') + '>Cancha ' + (k + 1) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="acts">' + (a ? '<button class="btn bad" data-a="adelClr" data-id="' + m.id + '">Regresar a su fecha</button>' : '<button class="btn ghost" data-a="close">Cancelar</button>') + '<button class="btn pri" data-a="adelSave" data-id="' + m.id + '">Guardar</button></div>');
+};
+A.adelSave = function (el) {
+  var m = X.M[el.dataset.id], t = X.T[m.torneoId], f = $('#adF').value, hh = $('#adH').value, cc = +$('#adC').value || 1;
+  if (!f) return toast('Pon la fecha', true);
+  var go = function () {
+    var c = Object.assign({}, m);
+    c.adel = m.adel || { de: m.fecha || t.fecha || '', dh: m.hora || '', dc: m.cancha || '', ts: Date.now() };
+    c.fecha = f; c.hora = hh || ''; c.cancha = cc; c.repro = null;
+    c.conf = !!(hh && pairTimeIssue(c, hh));
+    save('partidos', [c], 'Partido adelantado al ' + fdate(f) + (hh ? ' ' + hh : '')).then(function () { closeModal(); render(); }).catch(function () {});
+  };
+  var clash = hh && (X.MT[t.id] || []).filter(function (x) { return x.id !== m.id && x.estado !== 'fin' && (x.fecha || t.fecha) === f && x.hora === hh && +x.cancha === cc; })[0];
+  if (clash) return ask('Ya hay un partido ese día a las ' + hh + ' en la cancha ' + cc + ' (' + sbPair(X.P[clash.pa]) + ' vs ' + sbPair(X.P[clash.pb]) + '). ¿Guardar de todos modos?', 'Guardar').then(function (ok) { if (ok) go(); });
+  go();
+};
+A.adelClr = function (el) {
+  var m = X.M[el.dataset.id], c = Object.assign({}, m), a = m.adel || {};
+  var sib = (X.MT[m.torneoId] || []).filter(function (x) { return x.id !== m.id && x.fase === 'liga' && x.jornada === m.jornada && !x.adel && !x.repro && x.fecha; })[0];
+  c.fecha = sib ? sib.fecha : (a.de || m.fecha); c.hora = sib && sib.fecha !== a.de ? '' : (a.dh || ''); c.cancha = a.dc || m.cancha; c.adel = null;
+  save('partidos', [c], 'Regresó a su fecha original').then(function () { closeModal(); render(); }).catch(function () {});
+};
+function adelListHTML(t, cat) {
+  var L = matchesOf(t.id, cat, 'liga').filter(function (m) { return m.adel && m.estado !== 'fin'; }).sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)) || String(a.hora || '').localeCompare(String(b.hora || '')); });
+  if (!L.length) return '';
+  return '<div class="card" style="border-color:rgba(0,229,255,.45);margin-bottom:12px;padding:10px 12px"><b style="color:var(--neon)">⏩ Partidos adelantados (' + L.length + ')</b>' +
+    L.map(function (m) { return '<div class="xs" style="margin:8px 2px 4px;color:var(--neon)">J' + m.jornada + ' · se juega ' + h(fdate(m.fecha)) + (m.hora ? ' ' + h(m.hora) : '') + ' (era ' + h(fdate(m.adel.de)) + ')</div>' + matchCard(m); }).join('') + '</div>';
+}
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
