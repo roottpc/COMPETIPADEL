@@ -6332,7 +6332,7 @@ function tfDiasHTML(TF) {
     '<div class="seg wrap" style="margin-top:8px' + (d.length > 1 ? '' : ';display:none') + '" id="tfDM"><button type="button" class="' + (TF.diasModo !== 'una' ? 'on' : '') + '" data-a="tfDM" data-v="rep">Jornada semanal repartida</button><button type="button" class="' + (TF.diasModo === 'una' ? 'on' : '') + '" data-a="tfDM" data-v="una">Una jornada por día</button></div>' +
     '<div class="xs dim" style="margin-top:4px">Si eliges días, se ignora "Cada (días)". Ej. martes y jueves.</div></div>';
 }
-A.tfDia = function (el) { var TF = TF, d = +el.dataset.d; TF.dias = (TF.dias || []).map(Number); var i = TF.dias.indexOf(d); if (i >= 0) TF.dias.splice(i, 1); else TF.dias.push(d); el.classList.toggle('on'); var dm = $('#tfDM'); if (dm) dm.style.display = TF.dias.length > 1 ? '' : 'none'; };
+A.tfDia = function (el) { var d = +el.dataset.d; TF.dias = (TF.dias || []).map(Number); var i = TF.dias.indexOf(d); if (i >= 0) TF.dias.splice(i, 1); else TF.dias.push(d); el.classList.toggle('on'); var dm = $('#tfDM'); if (dm) dm.style.display = TF.dias.length > 1 ? '' : 'none'; };
 A.tfDM = function (el) { TF.diasModo = el.dataset.v; [].forEach.call(el.parentNode.children, function (b) { b.classList.toggle('on', b === el); }); };
 
 // =================== EVENTOS ===================
