@@ -3374,26 +3374,31 @@ function mPlayers(m, P) { P = P || X.P; if (m.torneoId) { var a = P[m.pa], b = P
 function schedule(t, ms, startTurno, P) {
   P = P || X.P;
   var C = Math.max(1, +t.canchas || 1), dur = +t.dur || 40, slot = dur + Math.max(0, +t.desc || 0);
+  var SL = tSlots(t, dur, slot), multi = !!SL;
   var q = ms.slice().sort(function (a, b) { return (a._k || 0) - (b._k || 0); });
-  q.forEach(function (m, i) { m._o = i; });
-  // ventana de horario de las parejas del partido (restricciones)
-  function win(m) { var d = '', e = '', no = false, f = m.fecha || t.fecha; [P[m.pa], P[m.pb]].forEach(function (p) { if (!p) return; var w = winFor(p, f); if (!w) { no = true; return; } if (w.d && w.d > d) d = w.d; if (w.h && (!e || w.h < e)) e = w.h; }); return { d: d, e: e, no: no }; }
-  q.forEach(function (m) { m._w = m.torneoId ? win(m) : { d: '', e: '' }; });
+  q.forEach(function (m, i) { m._o = i; m._wc = {}; });
+  // ventana de horario de las parejas del partido ese día (restricciones)
+  function win(m, f) { if (!m.torneoId) return { d: '', e: '', no: false }; if (m._wc[f]) return m._wc[f]; var d = '', e = '', no = false; [P[m.pa], P[m.pb]].forEach(function (p) { if (!p) return; var w = winFor(p, f); if (!w) { no = true; return; } if (w.d && w.d > d) d = w.d; if (w.h && (!e || w.h < e)) e = w.h; }); return (m._wc[f] = { d: d, e: e, no: no }); }
   var turno = startTurno || 1, guard = 0;
   while (q.length && guard++ < 10000) {
-    var busy = {}, used = 0, rest = [], hora = addMin(t.hora || '09:00', (turno - 1) * slot), fin = addMin(hora, dur);
+    var sl = multi ? tSlotAt(SL, turno, slot) : { f: null, h: addMin(t.hora || '09:00', (turno - 1) * slot) };
+    var busy = {}, used = 0, rest = [], hora = sl.h, fin = addMin(hora, dur), exh = multi && (turno > SL.list.length + 400 || sl.over);
+    q.forEach(function (m) { m._w = win(m, sl.f || m.fecha || t.fecha); });
     // primero los que tienen hora límite más temprana, luego el orden normal
     q.sort(function (a, b) { return (a._w.e || '99') < (b._w.e || '99') ? -1 : (a._w.e || '99') > (b._w.e || '99') ? 1 : a._o - b._o; });
     for (var i = 0; i < q.length; i++) {
       var m = q[i], ps = mPlayers(m, P), clash = false;
       for (var k = 0; k < ps.length; k++) if (busy[ps[k]]) { clash = true; break; }
-      var wait = m._w.d && hora < m._w.d, late = m._w.e && fin > m._w.e;
-      if (used < C && !clash && !wait) { ps.forEach(function (p) { busy[p] = 1; }); m.cancha = used + 1; m.turno = turno; m.hora = hora; m.conf = !!late || !!m._w.no; used++; }
+      var wait = m._w.d && hora < m._w.d, late = m._w.e && fin > m._w.e, no = m._w.no;
+      // en torneos de varios días: si ese día/hora no le queda, espera al siguiente horario
+      if (multi && !exh && (no || late)) wait = true;
+      if (exh) wait = false;
+      if (used < C && !clash && !wait) { ps.forEach(function (p) { busy[p] = 1; }); m.cancha = used + 1; m.turno = turno; m.hora = hora; if (multi) m.fecha = sl.f; m.conf = !!late || !!no || !!sl.over; used++; }
       else rest.push(m);
     }
     q = rest; turno++;
   }
-  ms.forEach(function (m) { delete m._k; delete m._o; delete m._w; });
+  ms.forEach(function (m) { delete m._k; delete m._o; delete m._w; delete m._wc; });
 }
 function lastTurno(tid) { var mx = 0; (X.MT[tid] || []).forEach(function (m) { if (m.estado === 'fin' && m.turno > mx) mx = m.turno; }); return mx; }
 
@@ -3828,7 +3833,7 @@ VIEWS.torneoForm = function (rt) {
     (!rt.id ? '<div class="fld"><label>Tipo</label><div class="seg"><button class="' + (!L ? 'on' : '') + '" data-a="tfSet" data-k="tipo" data-v="torneo">Torneo</button><button class="' + (L ? 'on' : '') + '" data-a="tfSet" data-k="tipo" data-v="liga">Liga</button></div><div class="xs mut" style="margin-top:4px">' + (L ? 'Liga: las parejas de cada categoría se enfrentan por jornadas, con tabla general y liguilla final opcional.' : 'Torneo: fase de grupos y eliminatoria en uno o varios días.') + '</div></div>' : '') +
     '<div class="fld"><label>Nombre ' + (L ? 'de la liga' : 'del torneo') + '</label><input class="inp" data-tf="nombre" value="' + h(TF.nombre) + '" placeholder="' + (L ? 'Ej. Liga Diamante Invierno 2026' : 'Ej. Torneo Diamante Navideño') + '"></div>' +
     '<div class="fld"><label>Sede</label><select class="inp" data-tf="sedeId"><option value="">— Selecciona —</option>' + S.d.sedes.map(function (s) { return '<option value="' + s.id + '"' + (s.id === TF.sedeId ? ' selected' : '') + '>' + h(s.nombre) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="grid2"><div class="fld"><label>' + (L ? 'Fecha jornada 1' : 'Fecha de inicio') + '</label><input class="inp" type="date" data-tf="fecha" value="' + h(TF.fecha) + '"></div><div class="fld"><label>Hora de inicio</label><input class="inp" type="time" data-tf="hora" value="' + h(TF.hora) + '"></div></div>' + (L ? '' : '<div class="fld"><label>Fecha en que termina (si dura varios días)</label><input class="inp" type="date" data-tf="fechaFin" value="' + h(TF.fechaFin || '') + '"><div class="xs dim" style="margin-top:4px">Déjalo vacío si es de un solo día.</div></div>') + '' +
+    '<div class="grid2"><div class="fld"><label>' + (L ? 'Fecha jornada 1' : 'Fecha de inicio') + '</label><input class="inp" type="date" data-tf="fecha" value="' + h(TF.fecha) + '"></div><div class="fld"><label>Hora de inicio</label><input class="inp" type="time" data-tf="hora" value="' + h(TF.hora) + '"></div></div>' + (L ? '' : '<div class="fld"><label>Fecha en que termina (si dura varios días)</label><input class="inp" type="date" data-tf="fechaFin" value="' + h(TF.fechaFin || '') + '"><div class="xs dim" style="margin-top:4px">Déjalo vacío si es de un solo día.</div></div><div id="tfHzBox">' + tfHzHTML(TF) + '</div>') + '' +
     '<div class="fld"><label>Canchas a usar</label><input class="inp" type="number" min="1" data-tf="canchas" value="' + h(TF.canchas) + '"></div>' +
     (L ? '<div class="grid3"><div class="fld"><label>Jornadas</label><input class="inp" type="number" min="1" data-tf="jornadas" value="' + h(TF.jornadas) + '"></div><div class="fld"><label>Cada (días)</label><input class="inp" type="number" min="1" data-tf="cada" value="' + h(TF.cada) + '"></div><div class="fld"><label>Parejas máx.</label><input class="inp" type="number" min="0" data-tf="cupo" value="' + h(TF.cupo || 0) + '"></div></div><div class="xs dim" style="margin:-6px 0 12px">Parejas máx. es por categoría (0 = sin límite). Si hay más jornadas que rivales, se juega ida y vuelta.</div>' + tfDiasHTML(TF) : '') +
     '<div class="sm b" style="margin:4px 0 8px;color:var(--neon)">' + (L ? 'Reglas de la liga' : 'Reglas de fase de grupos') + '</div>' + fmtFieldsHTML(TF, 'tf') + poFieldsHTML(L) +
@@ -4926,6 +4931,7 @@ A.tfSave = function () {
   if (!TF.cats.length) return toast('Elige al menos una categoría', true);
   var o = JSON.parse(JSON.stringify(TF)); delete o._for; delete o._durTouched; o.canchas = Math.max(1, +o.canchas || 1); o.dur = +o.dur || 40; o.desc = Math.max(0, +o.desc || 0); o.tipo = o.tipo || 'torneo'; o.fotos = o.fotos || [];
   if (o.tipo === 'liga' || !o.fechaFin || o.fechaFin <= o.fecha) o.fechaFin = '';
+  var hz = {}; tDaysOf(o).forEach(function (d) { var x = (o.horario || {})[d]; if (x && (x.ini || x.fin)) hz[d] = { ini: x.ini || '', fin: x.fin || '' }; }); o.horario = hz;
   if (o.tipo === 'liga') { o.jornadas = Math.max(1, +o.jornadas || 1); o.cada = Math.max(1, +o.cada || 7); o.cupo = Math.max(0, +o.cupo || 0); o.dias = (o.dias || []).map(Number); o.diasModo = o.diasModo === 'una' ? 'una' : 'rep'; }
   save('torneos', [o], o.tipo === 'liga' ? 'Liga guardada' : 'Torneo guardado').then(function (it) { TF = null; go('torneo', { id: it[0].id }, true); }).catch(function () {});
 };
@@ -6483,6 +6489,36 @@ function fRange(t) {
   return fdate(t.fecha) + ' al ' + fdate(t.fechaFin);
 }
 
+// =================== HORARIO POR DÍA DEL TORNEO ===================
+// t.horario = { 'AAAA-MM-DD': { ini: 'HH:MM', fin: 'HH:MM' } } (solo torneos de varios días)
+function tDaysOf(t) {
+  if (!t || isLiga(t) || !t.fecha || !t.fechaFin || t.fechaFin <= t.fecha) return [];
+  var o = [], x = t.fecha, g = 0; while (x <= t.fechaFin && g++ < 60) { o.push(x); x = addDays(x, 1); } return o;
+}
+function tDayHz(t, d) { var x = (t.horario || {})[d] || {}; return { ini: x.ini || t.hora || '09:00', fin: x.fin || '' }; }
+// lista de horarios (fecha + hora) de un torneo de varios días; null si es de un día
+function tSlots(t, dur, slot) {
+  var ds = tDaysOf(t); if (!ds.length) return null;
+  var list = [];
+  ds.forEach(function (d) {
+    var z = tDayHz(t, d), h0 = z.ini, n = 0;
+    while (n++ < 300) { var e = addMin(h0, dur); if (e < h0) break; if (z.fin ? e > z.fin : h0 > '23:00') break; list.push({ f: d, h: h0 }); h0 = addMin(h0, slot); if (h0 < z.ini) break; }
+  });
+  return { list: list, last: ds[ds.length - 1] };
+}
+function tSlotAt(SL, turno, slot) {
+  if (turno <= SL.list.length) return SL.list[turno - 1];
+  // se acabaron los horarios: sigue el último día (pasado de la hora de fin)
+  var lastH = SL.list.length ? SL.list[SL.list.length - 1].h : '09:00', k = turno - SL.list.length;
+  return { f: SL.list.length ? SL.list[SL.list.length - 1].f : SL.last, h: addMin(lastH, k * slot), over: true };
+}
+function tfHzHTML(TF) {
+  var ds = tDaysOf(TF); if (!ds.length) return '';
+  return '<div class="card" style="padding:12px 14px;margin:0 0 14px"><div class="sm b" style="margin-bottom:2px">Horario de cada día</div><div class="xs mut" style="margin-bottom:10px">A qué hora empiezan los partidos y a qué hora debe terminar el último. Al sortear o reasignar, cuando se acaba el horario de un día los partidos pasan al día siguiente.</div>' +
+    ds.map(function (d) { var x = (TF.horario || {})[d] || {}; return '<div style="margin-bottom:10px"><div class="sm b" style="color:var(--neon);margin-bottom:6px">' + h(fdate(d)) + '</div><div class="grid2"><div class="fld" style="margin:0"><label>Empieza</label><input class="inp" type="time" data-hz="' + d + '" data-hk="ini" value="' + h(x.ini || '') + '"></div><div class="fld" style="margin:0"><label>Termina</label><input class="inp" type="time" data-hz="' + d + '" data-hk="fin" value="' + h(x.fin || '') + '"></div></div></div>'; }).join('') +
+    '<div class="xs dim">Si dejas "Empieza" vacío se usa la hora de inicio del torneo (' + h(TF.hora || '09:00') + '). Si dejas "Termina" vacío, ese día no tiene hora límite.</div></div>';
+}
+
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-a]'); if (!el) { if (ev.target.id === 'modal') closeModal(); return; }
@@ -6492,7 +6528,8 @@ document.addEventListener('input', function (ev) {
   var t = ev.target;
   if (t.dataset.pkin) { pickerSearch(t.dataset.pkin, t.value); return; }
   if (t.dataset.rf) RF[t.dataset.rf] = t.value;
-  if (t.dataset.tf) { TF[t.dataset.tf] = t.value; if (t.dataset.tf === 'dur') TF._durTouched = 1; if (/^(dur|desc|hora)$/.test(t.dataset.tf) && $('#tfDurTip')) $('#tfDurTip').innerHTML = durTip(TF, TF.tipo === 'liga'); }
+  if (t.dataset.hz) { TF.horario = Object.assign({}, TF.horario || {}); TF.horario[t.dataset.hz] = Object.assign({}, TF.horario[t.dataset.hz] || {}); TF.horario[t.dataset.hz][t.dataset.hk] = t.value; }
+  if (t.dataset.tf) { TF[t.dataset.tf] = t.value; if (/^(fecha|fechaFin|hora)$/.test(t.dataset.tf) && $('#tfHzBox')) $('#tfHzBox').innerHTML = tfHzHTML(TF); if (t.dataset.tf === 'dur') TF._durTouched = 1; if (/^(dur|desc|hora)$/.test(t.dataset.tf) && $('#tfDurTip')) $('#tfDurTip').innerHTML = durTip(TF, TF.tipo === 'liga'); }
   if (t.dataset.sf) SF[t.dataset.sf] = t.value;
   if (t.dataset.pf) PF[t.dataset.pf] = t.value;
   if (t.dataset.filt) { S.filt[t.dataset.filt] = t.value; clearTimeout(t._tm); t._tm = setTimeout(function () { var pos = t.selectionStart, k = t.dataset.filt; render(); var n = $('[data-filt="' + k + '"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }, 220); }
