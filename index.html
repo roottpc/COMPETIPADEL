@@ -4882,6 +4882,7 @@ function scoreModal(id) {
     (t ? '<div class="grid2" style="margin-top:14px">' + (m.fase === 'liga' ? '<div class="fld"><label>Fecha</label><input class="inp" type="date" id="scF" value="' + h(m.fecha || '') + '"></div>' : '') + '<div class="fld"><label>Hora</label><input class="inp" type="time" id="scH" value="' + h(m.hora || '') + '"></div></div>' : '') +
     (t ? '<div class="fld"><label>Cancha</label><select class="inp" id="scC">' + Array.from({ length: C }, function (_, i) { return '<option value="' + (i + 1) + '"' + (+SC.cancha === i + 1 ? ' selected' : '') + '>Cancha ' + (i + 1) + '</option>'; }).join('') + '</select></div>' : '') +
     '<button class="btn blk" style="margin-top:12px;background:rgba(37,211,102,.12);border-color:rgba(37,211,102,.45)" data-a="waMatch" data-id="' + m.id + '">Avisar por WhatsApp</button>' +
+    (t && m.fase !== 'liga' && m.pa && m.pb && canT(t) ? '<button class="btn blk" style="margin-top:8px" data-a="mEdit" data-id="' + m.id + '">🕒 Cambiar día, hora o cancha · ⇄ Intercambiar</button>' : '') +
     (t && m.fase === 'liga' && m.estado !== 'fin' ? '<button class="btn blk" style="margin-top:8px;background:rgba(0,229,255,.08);border-color:rgba(0,229,255,.4)" data-a="adelAsk" data-id="' + m.id + '">⏩ ' + (m.adel ? 'Partido adelantado · cambiar' : 'Adelantar este partido') + '</button>' : '') +
     (t && m.fase === 'liga' && m.estado !== 'fin' ? '<button class="btn blk" style="margin-top:8px;background:rgba(255,209,102,.1);border-color:rgba(255,209,102,.45)" data-a="reproAsk" data-id="' + m.id + '">⏸ No se jugó · pendiente / reprogramar</button>' : '') +
     '<div class="acts">' + (m.estado === 'fin' ? '<button class="btn bad" data-a="scClear">Borrar</button>' : '<button class="btn ghost" data-a="close">Cancelar</button>') + '<button class="btn pri" data-a="scSave">Guardar</button></div>');
@@ -6765,6 +6766,71 @@ A.mvGo = function () {
   };
   if (fin) return ask('Se borrarán ' + fin + ' resultado(s) que esta pareja ya tenía en su grupo anterior. ¿Seguir?', 'Mover', true).then(function (ok) { if (ok) go(); });
   go();
+};
+
+// =================== CAMBIAR HORARIO DE UN PARTIDO A MANO / INTERCAMBIAR ===================
+var ME = null;
+function meConflicts(t, m, f, hh, c, skipId) {
+  var dur = +t.dur || 40, s0 = hm2m(hh), e0 = s0 + dur, ppl = mPlayers(m), occ = [], pl = [];
+  (X.MT[t.id] || []).forEach(function (x) {
+    if (x.id === m.id || x.id === skipId || !x.hora || x.estado === 'bye' || !x.pa || !x.pb) return;
+    if ((x.fecha || t.fecha) !== f) return;
+    var a = hm2m(x.hora); if (!(a < e0 && s0 < a + dur)) return;
+    if (+x.cancha === +c) occ.push(x);
+    else if (mPlayers(x).some(function (y) { return ppl.indexOf(y) >= 0; })) pl.push(x);
+  });
+  return { occ: occ, pl: pl };
+}
+function meLine(t, x) { return h(fdate(x.fecha || t.fecha)) + ' ' + h(x.hora || '') + ' · C' + (x.cancha || '–') + ' · ' + h(sbPair(X.P[x.pa])) + ' vs ' + h(sbPair(X.P[x.pb])) + ((t.cats || []).length > 1 ? ' (' + h(x.cat) + ')' : ''); }
+A.mEdit = function (el) {
+  var m = X.M[el.dataset.id], t = X.T[m.torneoId];
+  ME = { id: m.id, f: m.fecha || t.fecha, h: m.hora || '', c: +m.cancha || 1 };
+  meDraw();
+};
+function meDraw() {
+  var m = X.M[ME.id], t = X.T[m.torneoId], C = Math.max(1, +t.canchas || 1), days = tDaysAll(t).slice();
+  if (ME.f && days.indexOf(ME.f) < 0) days.push(ME.f); days.sort();
+  var cf = ME.h ? meConflicts(t, m, ME.f, ME.h, ME.c) : { occ: [], pl: [] };
+  var w = ME.h ? pairTimeIssue(Object.assign({}, m, { fecha: ME.f }), ME.h) : '';
+  var others = (X.MT[t.id] || []).filter(function (x) { return x.id !== m.id && x.pa && x.pb && x.hora && x.estado !== 'fin' && x.estado !== 'bye'; })
+    .sort(function (a, b) { return ((a.fecha || t.fecha) + a.hora + String(100 + (+a.cancha || 0))).localeCompare((b.fecha || t.fecha) + b.hora + String(100 + (+b.cancha || 0))); });
+  var html = '<h3>Cambiar horario del partido</h3><div class="sm b">' + pairName(X.P[m.pa]) + '</div><div class="xs mut">vs</div><div class="sm b">' + pairName(X.P[m.pb]) + '</div>' +
+    '<div class="xs mut" style="margin:6px 0 12px">Ahora: ' + (m.hora ? h(fdate(m.fecha || t.fecha)) + ' ' + h(m.hora) + ' · Cancha ' + (m.cancha || '–') : 'sin horario') + '</div>' +
+    '<div class="fld"><label>Día</label><select class="inp" id="meF">' + days.map(function (d) { return '<option value="' + d + '"' + (d === ME.f ? ' selected' : '') + '>' + h(fdate(d)) + '</option>'; }).join('') + '<option value="otra">Otra fecha…</option></select>' + (ME.otra ? '<input class="inp" type="date" id="meF2" value="' + h(ME.f) + '" style="margin-top:8px">' : '') + '</div>' +
+    '<div class="grid2"><div class="fld"><label>Hora</label><input class="inp" type="time" id="meH" value="' + h(ME.h) + '"></div><div class="fld"><label>Cancha</label><select class="inp" id="meC">' + Array.from({ length: C }, function (_, k) { return '<option value="' + (k + 1) + '"' + (ME.c === k + 1 ? ' selected' : '') + '>Cancha ' + (k + 1) + '</option>'; }).join('') + '</select></div></div>';
+  if (ME.h) {
+    if (cf.occ.length) html += '<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(255,209,102,.55)"><div class="xs b" style="color:var(--gold)">⚠ Esa cancha ya está ocupada a esa hora:</div>' + cf.occ.map(function (x) { return '<div class="xs" style="margin:6px 0">' + meLine(t, x) + '</div><button class="btn sm blk" data-a="meSwap" data-o="' + x.id + '">⇄ Intercambiar con este partido</button>'; }).join('') + '</div>';
+    if (cf.pl.length) html += '<div class="xs" style="color:var(--bad);margin:0 0 8px">⚠ Alguno de los jugadores ya juega a esa hora: ' + cf.pl.map(function (x) { return meLine(t, x); }).join(' · ') + '</div>';
+    if (w) html += '<div class="xs" style="color:var(--bad);margin:0 0 8px">⚠ ' + h(w) + '</div>';
+    if (!cf.occ.length && !cf.pl.length && !w) html += '<div class="xs" style="color:var(--ok);margin:0 0 8px">✓ Cancha libre y les queda el horario</div>';
+  }
+  html += '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button><button class="btn pri" data-a="meSave">' + (cf.occ.length || cf.pl.length ? 'Guardar de todos modos' : 'Guardar') + '</button></div>' +
+    '<div class="card" style="padding:10px 12px;margin-top:14px"><div class="xs b" style="margin-bottom:6px">⇄ O intercambia su horario con otro partido</div><select class="inp" id="meO"><option value="">Elige el partido…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + h(fdate(x.fecha || t.fecha)) + ' ' + h(x.hora) + ' C' + x.cancha + ' · ' + h(sbPair(X.P[x.pa])) + ' vs ' + h(sbPair(X.P[x.pb])) + '</option>'; }).join('') + '</select><button class="btn sm blk" style="margin-top:8px" data-a="meSwap">⇄ Intercambiar</button></div>';
+  modal(html);
+  var rd = function () { var fv = $('#meF').value; if (fv === 'otra') { ME.otra = 1; } else { ME.otra = 0; ME.f = fv; } if ($('#meF2') && ME.otra) ME.f = $('#meF2').value || ME.f; ME.h = $('#meH').value; ME.c = +$('#meC').value; meDraw(); };
+  $('#meF').onchange = rd; $('#meH').onchange = rd; $('#meC').onchange = rd; if ($('#meF2')) $('#meF2').onchange = rd;
+}
+A.meSave = function () {
+  var m = X.M[ME.id], t = X.T[m.torneoId];
+  if ($('#meF2') && $('#meF2').value) ME.f = $('#meF2').value;
+  ME.h = $('#meH').value; ME.c = +$('#meC').value;
+  if (!ME.h) return toast('Pon la hora', true);
+  var c = Object.assign({}, m, { fecha: ME.f, hora: ME.h, cancha: ME.c }); c.conf = !!pairTimeIssue(c, c.hora);
+  var upd = {}; upd[c.id] = c;
+  sbCommit(t, upd).then(function () { ME = null; closeModal(); render(); }).catch(function (e) { toast(e.message, true); });
+};
+A.meSwap = function (el) {
+  var oid = el.dataset.o || ($('#meO') || {}).value; if (!oid) return toast('Elige el partido', true);
+  var a = X.M[ME.id], b = X.M[oid], t = X.T[a.torneoId];
+  var ca = Object.assign({}, a, { fecha: b.fecha || t.fecha, hora: b.hora, cancha: b.cancha, turno: b.turno });
+  var cb = Object.assign({}, b, { fecha: a.fecha || t.fecha, hora: a.hora, cancha: a.cancha, turno: a.turno });
+  ca.conf = !!pairTimeIssue(ca, ca.hora); cb.conf = !!pairTimeIssue(cb, cb.hora);
+  var warn = [ca.conf ? sbPair(X.P[a.pa]) + ' vs ' + sbPair(X.P[a.pb]) : '', cb.conf ? sbPair(X.P[b.pa]) + ' vs ' + sbPair(X.P[b.pb]) : ''].filter(Boolean);
+  ask('¿Intercambiar horarios? ① ' + sbPair(X.P[a.pa]) + ' vs ' + sbPair(X.P[a.pb]) + ' pasa a ' + fdate(ca.fecha) + ' ' + ca.hora + ' C' + ca.cancha + '.  ② ' + sbPair(X.P[b.pa]) + ' vs ' + sbPair(X.P[b.pb]) + ' pasa a ' + fdate(cb.fecha) + ' ' + cb.hora + ' C' + cb.cancha + '.' + (warn.length ? '  ⚠ Queda fuera del horario de su pareja: ' + warn.join(' · ') : ''), 'Intercambiar').then(function (ok) {
+    if (!ok) return;
+    var upd = {}; upd[ca.id] = ca; upd[cb.id] = cb;
+    sbCommit(t, upd).then(function () { ME = null; closeModal(); render(); }).catch(function (e) { toast(e.message, true); });
+  });
 };
 
 // =================== EVENTOS ===================
