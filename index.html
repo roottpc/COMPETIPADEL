@@ -4777,7 +4777,7 @@ BLK.sched = {
       ctx.strokeStyle = 'rgba(0,229,255,.14)'; ctx.lineWidth = 1.2; ctx.stroke();
       // hora (solo en el primero del bloque) + cancha
       ctx.textAlign = 'center';
-      if (alt === 1) { rr(ctx, x + 6, y + 6, 96, hh - 12, 11); ctx.fillStyle = r.fin ? 'rgba(46,229,157,.12)' : 'rgba(255,209,102,.16)'; ctx.fill(); ctx.fillStyle = r.fin ? C.ok : C.gold; ctx.font = '700 25px ' + F1; ctx.fillText(r.h, x + 54, y + 37); }
+      { rr(ctx, x + 6, y + 6, 96, hh - 12, 11); ctx.fillStyle = r.fin ? 'rgba(46,229,157,.12)' : 'rgba(255,209,102,.16)'; ctx.fill(); ctx.fillStyle = r.fin ? C.ok : C.gold; ctx.font = '700 25px ' + F1; ctx.fillText(r.h, x + 54, y + 37); }
       rr(ctx, x + 110, y + 8, 52, hh - 16, 10); ctx.fillStyle = 'rgba(0,229,255,.18)'; ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = '700 22px ' + F1; ctx.fillText('C' + r.c, x + 136, y + 36);
       ctx.textAlign = 'left';
