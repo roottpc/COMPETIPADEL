@@ -3904,7 +3904,8 @@ TSUB.partidos = function (t, cat, can) {
   ms.sort(function (a, b) { return fk(a).localeCompare(fk(b)) || (a.turno || 999) - (b.turno || 999) || (a.cancha || 0) - (b.cancha || 0); });
   var html = '<div class="chips"><button class="chip ' + (f === 'pend' ? 'on' : '') + '" data-a="filt" data-k="tp' + t.id + '" data-v="pend">Por jugar</button><button class="chip ' + (f === 'fin' ? 'on' : '') + '" data-a="filt" data-k="tp' + t.id + '" data-v="fin">Jugados</button><button class="chip ' + (f === 'all' ? 'on' : '') + '" data-a="filt" data-k="tp' + t.id + '" data-v="all">Todos</button></div>';
   if (!ms.length) return html + empty('court', f === 'pend' ? 'No hay partidos pendientes en ' + h(cat) + '.' : 'Sin partidos.');
-  html += shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="turno"', 'Imagen de los siguientes partidos');
+  html += shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="calendario" data-f="' + f + '"', 'Imagen del calendario completo' + ((t.cats || []).length > 1 ? ' (todas las categorías)' : ''));
+  html += '<button class="btn sm blk" style="margin:-6px 0 12px" data-a="img" data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="turno">🖼 Solo los siguientes partidos</button>';
   if (can) html += '<button class="btn sm blk" style="margin:-4px 0 12px" data-a="schedBulk" data-t="' + t.id + '" data-c="' + h(cat) + '">📋 Horarios y canchas masivos</button>';
   var lastT = null, max = 160, shown = 0;
   ms.forEach(function (m) {
@@ -4648,7 +4649,7 @@ function groupTableBlock(t, cat, g, cs) {
   var tb = cs.tabs[g];
   return { title: g === 'Liga' ? 'Tabla general' : 'Grupo ' + g, cols: ['#', 'Pareja', 'PJ', 'PG', '+/-'], rows: tb.rows.map(function (r, i) { var st = cs.status[r.p.id]; return { q: st === 'q', out: st === 'out', v: [String(i + 1), imgPairsName(r.p), String(r.pj), String(r.pg), (r.gf - r.gc > 0 ? '+' : '') + (r.gf - r.gc)] }; }) };
 }
-function imgTorneoSpecs(t, kind, cat, n) {
+function imgTorneoSpecs(t, kind, cat, n, filt) {
   var sd = X.SD[t.sedeId], base = { cover: (t.fotos || [])[0] || (sd && (sd.fotos || [])[0]) || '', title: t.nombre, sub: (sd ? sd.nombre + ' · ' : '') + fRange(t) + (cat ? ' · ' + cat : ''), sponsors: torneoSponsors(t), file: (isLiga(t) ? 'liga' : 'torneo') + '-' + kind };
   var cs = cat ? catStatus(t, cat) : null;
   if (kind === 'grupos') {
@@ -4672,6 +4673,22 @@ function imgTorneoSpecs(t, kind, cat, n) {
     blocks.forEach(function (b) { chunk(b.list, 12).forEach(function (l, i) { if (cnt + l.length > 12 && cur.length) { pages.push(cur); cur = []; cnt = 0; } cur.push({ type: 'matches', title: i ? b.title + ' (cont.)' : b.title, list: l }); cnt += l.length + 1; }); });
     if (cur.length) pages.push(cur);
     return Object.assign(base, { sub: (sd ? sd.nombre : '') + (cat ? (sd ? ' · ' : '') + cat : ''), kicker: 'Jornada ' + j + (J.fechas.length ? ' · ' + J.fechas.map(fdate).join(' y ') : ''), pages: pages });
+  }
+  if (kind === 'calendario') {
+    var CR = calRows(t, filt || 'pend'), pages = [], cur = [], cnt = 0, PR = 22;
+    CR.days.forEach(function (d) {
+      var rows = d.rows.slice(), first = true;
+      while (rows.length) {
+        var room = PR - cnt; if (room < 3 && cur.length) { pages.push(cur); cur = []; cnt = 0; room = PR; }
+        var take = rows.splice(0, room);
+        cur.push({ type: 'sched', title: d.label + (first ? '' : ' (cont.)'), rows: take }); cnt += take.length + 1; first = false;
+        if (cnt >= PR) { pages.push(cur); cur = []; cnt = 0; }
+      }
+    });
+    if (cur.length) pages.push(cur);
+    if (!pages.length) pages = [[{ type: 'kv', items: [['Partidos', 'Sin partidos'], ['Torneo', fRange(t)]] }]];
+    var tot = CR.n, pend = CR.pend;
+    return Object.assign(base, { sub: (sd ? sd.nombre + ' · ' : '') + fRange(t), kicker: 'Calendario · ' + tot + ' partidos' + (filt === 'all' ? ' · ' + pend + ' por jugar' : filt === 'fin' ? ' jugados' : ' por jugar'), pages: pages, file: 'torneo-calendario' });
   }
   if (kind === 'turno') {
     var pend = matchesOf(t.id, cat).filter(function (m) { return m.pa && m.pb && m.estado !== 'bye' && (n ? true : m.estado === 'pend'); }), tn = n || Math.min.apply(null, pend.map(function (m) { return m.turno || 999; }));
@@ -4732,6 +4749,58 @@ function imgMatchJ(t, m, showDay) {
   if (m.jornada && (m.adel || m.repro) && showDay) x.cl = 'CANCHA · J' + m.jornada;
   return x;
 }
+
+// ---- calendario completo del torneo (todas las categorías), agrupado por día
+function calRows(t, filt) {
+  var ms = (X.MT[t.id] || []).filter(function (m) { return m.pa && m.pb && m.estado !== 'bye' && (filt === 'all' || (filt === 'fin' ? m.estado === 'fin' : m.estado !== 'fin')); });
+  var key = function (m) { return (m.fecha || t.fecha || '9999') + ' ' + (m.hora || '99:99') + ' ' + String(100 + (+m.cancha || 0)); };
+  ms.sort(function (a, b) { return key(a).localeCompare(key(b)) || (a.turno || 0) - (b.turno || 0); });
+  var cats = (t.cats || []).length > 1, days = [], byD = {};
+  ms.forEach(function (m) {
+    var f = m.fecha || t.fecha || '', d = byD[f];
+    if (!d) { d = byD[f] = { label: f ? fdate(f) : 'Sin fecha', rows: [] }; days.push(d); }
+    var fase = m.fase === 'grupo' ? 'Grupo ' + (m.grupo || '') : m.fase === 'liga' ? 'J' + m.jornada : (m.label || 'Elim.');
+    var fin = m.estado === 'fin';
+    d.rows.push({ h: m.hora || '—', c: m.cancha || '–', a: imgPairsName(X.P[m.pa]), b: imgPairsName(X.P[m.pb]), info: (cats ? m.cat + ' · ' : '') + fase, fin: fin, w: fin ? (+m.ga > +m.gb ? 'a' : +m.gb > +m.ga ? 'b' : '') : '', sc: fin ? scoreStr(m) : '', t: m.turno || '' });
+  });
+  return { days: days, n: ms.length, pend: ms.filter(function (m) { return m.estado !== 'fin'; }).length };
+}
+BLK.sched = {
+  h: function (b) { var n = 0, last = null; b.rows.forEach(function (r) { if (r.h !== last) { n++; last = r.h; } }); return 66 + b.rows.length * 62 + n * 12; },
+  draw: function (ctx, b, y) {
+    secTitle(ctx, b.title, y); y += 66;
+    var x = IMG.P, w = IMG.W - IMG.P * 2, last = null, alt = 0;
+    b.rows.forEach(function (r) {
+      if (r.h !== last) { if (last !== null) y += 12; last = r.h; alt = 0; }
+      var hh = 56;
+      rr(ctx, x, y, w, hh, 14); ctx.fillStyle = alt++ % 2 ? 'rgba(14,38,82,.55)' : 'rgba(14,38,82,.9)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,229,255,.14)'; ctx.lineWidth = 1.2; ctx.stroke();
+      // hora (solo en el primero del bloque) + cancha
+      ctx.textAlign = 'center';
+      if (alt === 1) { rr(ctx, x + 6, y + 6, 96, hh - 12, 11); ctx.fillStyle = r.fin ? 'rgba(46,229,157,.12)' : 'rgba(255,209,102,.16)'; ctx.fill(); ctx.fillStyle = r.fin ? C.ok : C.gold; ctx.font = '700 25px ' + F1; ctx.fillText(r.h, x + 54, y + 37); }
+      rr(ctx, x + 110, y + 8, 52, hh - 16, 10); ctx.fillStyle = 'rgba(0,229,255,.18)'; ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 22px ' + F1; ctx.fillText('C' + r.c, x + 136, y + 36);
+      ctx.textAlign = 'left';
+      // info a la derecha
+      var iw = 170, rx = x + w - 14;
+      ctx.textAlign = 'right';
+      if (r.fin) { ctx.fillStyle = C.ok; ctx.font = '700 22px ' + F1; ctx.fillText(fit(ctx, r.sc, iw), rx, y + 26); ctx.fillStyle = C.mut; ctx.font = '600 15px ' + F2; ctx.fillText(fit(ctx, r.info, iw), rx, y + 47); }
+      else { ctx.fillStyle = C.neon; ctx.font = '600 17px ' + F2; ctx.fillText(fit(ctx, r.info, iw), rx, y + 35); }
+      ctx.textAlign = 'left';
+      // nombres: A vs B
+      var nx = x + 176, nw = w - 176 - iw - 24, vsW = 44, half = (nw - vsW) / 2;
+      var A = r.a, B = r.b;
+      ctx.font = (r.w === 'a' ? '700 ' : '600 ') + '22px ' + F2; var wa = ctx.measureText(A).width;
+      ctx.font = (r.w === 'b' ? '700 ' : '600 ') + '22px ' + F2; var wb = ctx.measureText(B).width;
+      var la = Math.min(wa, Math.max(half, nw - vsW - wb)), lb = nw - vsW - Math.min(wa, la);
+      ctx.fillStyle = r.fin && r.w === 'b' ? C.dim : '#ffffff'; ctx.font = (r.w === 'a' ? '700 ' : '600 ') + '22px ' + F2; var ta = fit(ctx, A, la); ctx.fillText(ta, nx, y + 36);
+      var ax = nx + ctx.measureText(ta).width + 10;
+      ctx.fillStyle = C.dim; ctx.font = '700 17px ' + F1; ctx.fillText('vs', ax, y + 35);
+      ctx.fillStyle = r.fin && r.w === 'a' ? C.dim : '#ffffff'; ctx.font = (r.w === 'b' ? '700 ' : '600 ') + '22px ' + F2; ctx.fillText(fit(ctx, B, Math.max(60, nx + nw - (ax + 34))), ax + 34, y + 36);
+      y += 62;
+    });
+  }
+};
 
 // =================== MODAL DE MARCADOR ===================
 var SC = null;
@@ -5094,7 +5163,7 @@ A.waCopy = function () { try { navigator.clipboard.writeText(WA_TEXT).then(funct
 A.img = function (el) {
   var d = el.dataset, k = d.k;
   closeModalSilent();
-  if (k === 't') { var t = X.T[d.t]; return shareImages(imgTorneoSpecs(t, d.x, d.x === 'ranking' ? null : d.c, d.n ? +d.n : null), t.nombre); }
+  if (k === 't') { var t = X.T[d.t]; return shareImages(imgTorneoSpecs(t, d.x, d.x === 'ranking' || d.x === 'calendario' ? null : d.c, d.n ? +d.n : null, d.f), t.nombre); }
   if (k === 'retaR') return shareImages(imgRetaRoundSpec(X.R[d.r], +d.n), 'Reta de pádel');
   if (k === 'retaK') return shareImages(imgRetaRankSpec(X.R[d.r]), 'Ranking de la reta');
   if (k === 'sede') return shareImages(imgSedeRankSpec(d.s), 'Ranking de la sede');
