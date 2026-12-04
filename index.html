@@ -3879,7 +3879,7 @@ TSUB.parejas = function (t, cat, can) {
   if (!ps.length) return html + empty('users', 'Sin parejas registradas en esta categoría.');
   html += '<div class="card" style="padding:4px 12px">' + ps.filter(function (p) { return !q || (pName(p.j1, true) + ' ' + pName(p.j2, true) + ' ' + ((X.J[p.j1] || {}).nombre || '') + ' ' + ((X.J[p.j2] || {}).nombre || '')).toLowerCase().indexOf(q) >= 0; }).map(function (p, i) {
     var a = X.J[p.j1] || {}, b = X.J[p.j2] || {};
-    return '<div class="li"><span class="pos">' + (i + 1) + '</span><div class="grow" style="min-width:0"><div class="b ell">' + h(a.alias || a.nombre || '—') + ' <span class="bdg" style="height:17px;font-size:10px">' + h(a.fuerza || '') + '</span></div><div class="b ell">' + h(b.alias || b.nombre || '—') + ' <span class="bdg" style="height:17px;font-size:10px">' + h(b.fuerza || '') + '</span></div>' + (pairWin(p) ? '<div class="xs" style="color:var(--gold)">🕒 ' + h(winTxt(p)) + (p.hn ? ' · ' + h(p.hn) : '') + '</div>' : '') + '</div>' + (p.grupo ? '<span class="bdg v">G' + h(p.grupo) + '</span>' : '') + '<span class="elo">' + pairElo(p) + '</span>' + (can ? '<b data-a="pairTime" data-id="' + p.id + '" style="cursor:pointer;padding:6px" title="Horario de la pareja">🕒</b><b data-a="pairDel" data-id="' + p.id + '" style="cursor:pointer;color:var(--bad);padding:6px">✕</b>' : '') + '</div>';
+    return '<div class="li"><span class="pos">' + (i + 1) + '</span><div class="grow" style="min-width:0"><div class="b ell">' + h(a.alias || a.nombre || '—') + ' <span class="bdg" style="height:17px;font-size:10px">' + h(a.fuerza || '') + '</span></div><div class="b ell">' + h(b.alias || b.nombre || '—') + ' <span class="bdg" style="height:17px;font-size:10px">' + h(b.fuerza || '') + '</span></div>' + (pairWin(p) ? '<div class="xs" style="color:var(--gold)">🕒 ' + h(winTxt(p)) + (p.hn ? ' · ' + h(p.hn) : '') + '</div>' : '') + '</div>' + (p.grupo ? '<span class="bdg v">G' + h(p.grupo) + '</span>' : '') + '<span class="elo">' + pairElo(p) + '</span>' + (can ? '<b data-a="mvPair" data-id="' + p.id + '" style="cursor:pointer;padding:6px" title="Cambiar de categoría o grupo">🔀</b><b data-a="pairTime" data-id="' + p.id + '" style="cursor:pointer;padding:6px" title="Horario de la pareja">🕒</b><b data-a="pairDel" data-id="' + p.id + '" style="cursor:pointer;color:var(--bad);padding:6px">✕</b>' : '') + '</div>';
   }).join('') + '</div>';
   return html;
 };
@@ -4518,6 +4518,7 @@ function drawQR(ctx, text, x, y, size) {
 function coverDraw(ctx, im, x, y, w, h) { var s = Math.max(w / im.width, h / im.height), dw = im.width * s, dh = im.height * s; ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); }
 // encabezado: devuelve alto; si draw=false solo mide
 function header(ctx, spec, cover, lg, pi, np, draw) {
+  if (spec.ig) return headerIG(ctx, spec, cover, lg, pi, np, draw);
   var W = IMG.W, P = IMG.P, top = cover ? 330 : 196;
   ctx.font = '700 66px ' + F1; var tl = wrap(ctx, spec.title, W - P * 2, 2); if (tl.length > 1) { ctx.font = '700 58px ' + F1; tl = wrap(ctx, spec.title, W - P * 2, 2); }
   var tsz = tl.length > 1 ? 58 : 66, y = top + (spec.kicker ? 66 : 0), H = y + tl.length * (tsz + 10) + (spec.sub ? 46 : 0) + 34;
@@ -4556,8 +4557,8 @@ function renderImages(spec) {
     return spec.pages.map(function (blocks, pi) {
       var HH = header(mc, spec, cover, lg, pi, spec.pages.length, false);
       var body = blocks.reduce(function (s, b) { return s + BLK[b.type].h(b) + 30; }, 0);
-      var SPH = sps.length ? 230 : 0, FH = 290;
-      var H = Math.max(IMG.MINH, HH + 24 + body + SPH + FH);
+      var SPH = sps.length ? (spec.ig ? 104 : 230) : 0, FH = spec.ig ? 112 : 290;
+      var H = spec.ig ? IG.H : Math.max(IMG.MINH, HH + 24 + body + SPH + FH);
       var cv = document.createElement('canvas'); cv.width = IMG.W; cv.height = H;
       var ctx = cv.getContext('2d');
       // fondo
@@ -4576,6 +4577,7 @@ function renderImages(spec) {
       blocks.forEach(function (b) { BLK[b.type].draw(ctx, b, y); y += BLK[b.type].h(b) + 30; });
       // pie anclado abajo
       var fy = H - FH + 10, sy = fy - SPH;
+      if (spec.ig) { footerIG(ctx, sps, link, H, FH, SPH); return cv; }
       if (sps.length) {
         ctx.font = '700 20px ' + F1; ctx.fillStyle = C.gold; ctx.textAlign = 'center'; ctx.fillText('PATROCINAN', IMG.W / 2, sy + 26); ctx.textAlign = 'left';
         var tw = ctx.measureText('PATROCINAN').width; ctx.fillStyle = 'rgba(255,209,102,.35)'; ctx.fillRect(IMG.P, sy + 18, IMG.W / 2 - IMG.P - tw / 2 - 20, 2); ctx.fillRect(IMG.W / 2 + tw / 2 + 20, sy + 18, IMG.W / 2 - IMG.P - tw / 2 - 20, 2);
@@ -4608,9 +4610,11 @@ function shareImages(spec, text) {
   }).then(function (imgs) {
     busy(false);
     SHARE = { imgs: imgs, text: (text || spec.title) + '\nDescarga la app: ' + appLink() };
-    modal('<h3>Imagen para WhatsApp</h3><div class="xs mut" style="margin:-6px 0 12px">' + imgs.length + (imgs.length > 1 ? ' imágenes' : ' imagen') + ' lista · toca Enviar y elige WhatsApp. Si no aparece, deja presionada la imagen para guardarla</div>' +
+    modal('<h3>' + (spec.ig ? 'Imágenes para Instagram' : 'Imagen para WhatsApp') + '</h3>' + (spec.ig ? '<div class="xs mut" style="margin:-6px 0 6px">Formato 4:5 (1080×1350). Descárgalas y súbelas juntas como carrusel.</div>' : '') + '<div class="xs mut" style="margin:-6px 0 12px">' + imgs.length + (imgs.length > 1 ? ' imágenes' : ' imagen') + ' lista · toca Enviar y elige WhatsApp. Si no aparece, deja presionada la imagen para guardarla</div>' +
       '<div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">' + imgs.map(function (x) { return '<img src="' + x.url + '" style="width:' + (imgs.length > 1 ? '78%' : '100%') + ';flex:none;border-radius:14px;border:1px solid var(--line2)">'; }).join('') + '</div>' +
-      '<div class="acts"><button class="btn pri" data-a="shImg">Enviar imagen por WhatsApp</button><button class="btn" data-a="dlImg">Descargar</button></div><button class="btn ghost blk" style="margin-top:10px" data-a="close">Cerrar</button>');
+      '<div class="acts"><button class="btn pri" data-a="shImg">' + (spec.ig ? 'Compartir' : 'Enviar imagen por WhatsApp') + '</button><button class="btn" data-a="dlImg">Descargar</button></div>' +
+      (spec.igOk ? '<button class="btn blk" style="margin-top:10px;background:linear-gradient(90deg,rgba(253,29,29,.16),rgba(131,58,180,.2));border-color:rgba(225,48,108,.6)" data-a="imgIG" data-v="' + (spec.ig ? '' : '1') + '">' + (spec.ig ? '💬 Versión para WhatsApp (larga)' : '📸 Versión para Instagram (1080×1350)') + '</button>' : '') +
+      '<button class="btn ghost blk" style="margin-top:10px" data-a="close">Cerrar</button>');
   }).catch(function (e) { busy(false); toast('No se pudo crear la imagen: ' + e.message, true); });
 }
 var SHARE = null;
@@ -4675,20 +4679,11 @@ function imgTorneoSpecs(t, kind, cat, n, filt) {
     return Object.assign(base, { sub: (sd ? sd.nombre : '') + (cat ? (sd ? ' · ' : '') + cat : ''), kicker: 'Jornada ' + j + (J.fechas.length ? ' · ' + J.fechas.map(fdate).join(' y ') : ''), pages: pages });
   }
   if (kind === 'calendario') {
-    var CR = calRows(t, filt || 'pend'), pages = [], cur = [], cnt = 0, PR = 22;
-    CR.days.forEach(function (d) {
-      var rows = d.rows.slice(), first = true;
-      while (rows.length) {
-        var room = PR - cnt; if (room < 3 && cur.length) { pages.push(cur); cur = []; cnt = 0; room = PR; }
-        var take = rows.splice(0, room);
-        cur.push({ type: 'sched', title: d.label + (first ? '' : ' (cont.)'), rows: take }); cnt += take.length + 1; first = false;
-        if (cnt >= PR) { pages.push(cur); cur = []; cnt = 0; }
-      }
-    });
-    if (cur.length) pages.push(cur);
+    var CR = calRows(t, filt || 'pend');
+    var pages = calPages(CR, IGMODE ? 13 : 22, IGMODE);
     if (!pages.length) pages = [[{ type: 'kv', items: [['Partidos', 'Sin partidos'], ['Torneo', fRange(t)]] }]];
     var tot = CR.n, pend = CR.pend;
-    return Object.assign(base, { sub: (sd ? sd.nombre + ' · ' : '') + fRange(t), kicker: 'Calendario · ' + tot + ' partidos' + (filt === 'all' ? ' · ' + pend + ' por jugar' : filt === 'fin' ? ' jugados' : ' por jugar'), pages: pages, file: 'torneo-calendario' });
+    return Object.assign(base, { sub: (sd ? sd.nombre + ' · ' : '') + fRange(t), kicker: 'Calendario · ' + tot + ' partidos' + (filt === 'all' ? ' · ' + pend + ' por jugar' : filt === 'fin' ? ' jugados' : ' por jugar'), pages: pages, file: 'torneo-calendario' + (IGMODE ? '-instagram' : ''), ig: IGMODE, igOk: true });
   }
   if (kind === 'turno') {
     var pend = matchesOf(t.id, cat).filter(function (m) { return m.pa && m.pb && m.estado !== 'bye' && (n ? true : m.estado === 'pend'); }), tn = n || Math.min.apply(null, pend.map(function (m) { return m.turno || 999; }));
@@ -4766,26 +4761,26 @@ function calRows(t, filt) {
   return { days: days, n: ms.length, pend: ms.filter(function (m) { return m.estado !== 'fin'; }).length };
 }
 BLK.sched = {
-  h: function (b) { var n = 0, last = null; b.rows.forEach(function (r) { if (r.h !== last) { n++; last = r.h; } }); return 66 + b.rows.length * 62 + n * 12; },
+  h: function (b) { var n = 0, last = null, rh = b.rh || 62; b.rows.forEach(function (r) { if (r.h !== last) { n++; last = r.h; } }); return (b.rh ? 56 : 66) + b.rows.length * rh + (n - 1) * (b.rh ? 8 : 12); },
   draw: function (ctx, b, y) {
-    secTitle(ctx, b.title, y); y += 66;
-    var x = IMG.P, w = IMG.W - IMG.P * 2, last = null, alt = 0;
+    secTitle(ctx, b.title, y - (b.rh ? 6 : 0)); y += b.rh ? 56 : 66;
+    var x = IMG.P, w = IMG.W - IMG.P * 2, last = null, alt = 0, RH = b.rh || 62, off = (62 - RH) / 2;
     b.rows.forEach(function (r) {
-      if (r.h !== last) { if (last !== null) y += 12; last = r.h; alt = 0; }
-      var hh = 56;
+      if (r.h !== last) { if (last !== null) y += b.rh ? 8 : 12; last = r.h; alt = 0; }
+      var hh = RH - 6; y -= off;
       rr(ctx, x, y, w, hh, 14); ctx.fillStyle = alt++ % 2 ? 'rgba(14,38,82,.55)' : 'rgba(14,38,82,.9)'; ctx.fill();
       ctx.strokeStyle = 'rgba(0,229,255,.14)'; ctx.lineWidth = 1.2; ctx.stroke();
       // hora (solo en el primero del bloque) + cancha
       ctx.textAlign = 'center';
-      { rr(ctx, x + 6, y + 6, 96, hh - 12, 11); ctx.fillStyle = r.fin ? 'rgba(46,229,157,.12)' : 'rgba(255,209,102,.16)'; ctx.fill(); ctx.fillStyle = r.fin ? C.ok : C.gold; ctx.font = '700 25px ' + F1; ctx.fillText(r.h, x + 54, y + 37); }
+      { rr(ctx, x + 6, y + 6, 96, hh - 12, 11); ctx.fillStyle = r.fin ? 'rgba(46,229,157,.12)' : 'rgba(255,209,102,.16)'; ctx.fill(); ctx.fillStyle = r.fin ? C.ok : C.gold; ctx.font = '700 25px ' + F1; ctx.fillText(r.h, x + 54, y + hh / 2 + 9); }
       rr(ctx, x + 110, y + 8, 52, hh - 16, 10); ctx.fillStyle = 'rgba(0,229,255,.18)'; ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = '700 22px ' + F1; ctx.fillText('C' + r.c, x + 136, y + 36);
+      ctx.fillStyle = '#fff'; ctx.font = '700 22px ' + F1; ctx.fillText('C' + r.c, x + 136, y + hh / 2 + 8);
       ctx.textAlign = 'left';
       // info a la derecha
       var iw = 170, rx = x + w - 14;
       ctx.textAlign = 'right';
-      if (r.fin) { ctx.fillStyle = C.ok; ctx.font = '700 22px ' + F1; ctx.fillText(fit(ctx, r.sc, iw), rx, y + 26); ctx.fillStyle = C.mut; ctx.font = '600 15px ' + F2; ctx.fillText(fit(ctx, r.info, iw), rx, y + 47); }
-      else { ctx.fillStyle = C.neon; ctx.font = '600 17px ' + F2; ctx.fillText(fit(ctx, r.info, iw), rx, y + 35); }
+      if (r.fin) { ctx.fillStyle = C.ok; ctx.font = '700 ' + (hh < 52 ? 20 : 22) + 'px ' + F1; ctx.fillText(fit(ctx, r.sc, iw), rx, y + hh * .46); ctx.fillStyle = C.mut; ctx.font = '600 ' + (hh < 52 ? 14 : 15) + 'px ' + F2; ctx.fillText(fit(ctx, r.info, iw), rx, y + hh * .86); }
+      else { ctx.fillStyle = C.neon; ctx.font = '600 17px ' + F2; ctx.fillText(fit(ctx, r.info, iw), rx, y + hh / 2 + 6); }
       ctx.textAlign = 'left';
       // nombres: A vs B
       var nx = x + 176, nw = w - 176 - iw - 24, vsW = 44, half = (nw - vsW) / 2;
@@ -4793,14 +4788,79 @@ BLK.sched = {
       ctx.font = (r.w === 'a' ? '700 ' : '600 ') + '22px ' + F2; var wa = ctx.measureText(A).width;
       ctx.font = (r.w === 'b' ? '700 ' : '600 ') + '22px ' + F2; var wb = ctx.measureText(B).width;
       var la = Math.min(wa, Math.max(half, nw - vsW - wb)), lb = nw - vsW - Math.min(wa, la);
-      ctx.fillStyle = r.fin && r.w === 'b' ? C.dim : '#ffffff'; ctx.font = (r.w === 'a' ? '700 ' : '600 ') + '22px ' + F2; var ta = fit(ctx, A, la); ctx.fillText(ta, nx, y + 36);
+      ctx.fillStyle = r.fin && r.w === 'b' ? C.dim : '#ffffff'; ctx.font = (r.w === 'a' ? '700 ' : '600 ') + '22px ' + F2; var ta = fit(ctx, A, la); ctx.fillText(ta, nx, y + hh / 2 + 8);
       var ax = nx + ctx.measureText(ta).width + 10;
-      ctx.fillStyle = C.dim; ctx.font = '700 17px ' + F1; ctx.fillText('vs', ax, y + 35);
-      ctx.fillStyle = r.fin && r.w === 'a' ? C.dim : '#ffffff'; ctx.font = (r.w === 'b' ? '700 ' : '600 ') + '22px ' + F2; ctx.fillText(fit(ctx, B, Math.max(60, nx + nw - (ax + 34))), ax + 34, y + 36);
-      y += 62;
+      ctx.fillStyle = C.dim; ctx.font = '700 17px ' + F1; ctx.fillText('vs', ax, y + hh / 2 + 7);
+      ctx.fillStyle = r.fin && r.w === 'a' ? C.dim : '#ffffff'; ctx.font = (r.w === 'b' ? '700 ' : '600 ') + '22px ' + F2; ctx.fillText(fit(ctx, B, Math.max(60, nx + nw - (ax + 34))), ax + 34, y + hh / 2 + 8);
+      y += 62 - off;
     });
   }
 };
+
+// =================== FORMATO INSTAGRAM (1080x1350) ===================
+var IG = { H: 1350 }, IGMODE = false;
+function headerIG(ctx, spec, cover, lg, pi, np, draw) {
+  var W = IMG.W, P = IMG.P, H = 300;
+  if (!draw) return H;
+  if (cover) {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); coverDraw(ctx, cover, 0, 0, W, H);
+    var og = ctx.createLinearGradient(0, 0, 0, H); og.addColorStop(0, 'rgba(2,7,19,.7)'); og.addColorStop(.5, 'rgba(2,7,19,.55)'); og.addColorStop(1, C.bg0); ctx.fillStyle = og; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  if (lg) { ctx.save(); ctx.shadowColor = 'rgba(0,229,255,.8)'; ctx.shadowBlur = 20; ctx.drawImage(lg, P - 2, 34, 64, 64); ctx.restore(); }
+  ctx.font = '700 32px ' + F1; ctx.fillStyle = '#ffffff'; ctx.fillText('COMPETI', P + 76, 72);
+  var cw0 = ctx.measureText('COMPETI').width; ctx.fillStyle = C.neon; ctx.fillText('PADEL', P + 76 + cw0, 72);
+  ctx.font = '700 14px ' + F2; ctx.fillStyle = '#7fd8ff'; ctx.fillText('TORNEOS · RETAS · RANKING', P + 78, 94);
+  if (np > 1) pill(ctx, W - P, 40, (pi + 1) + ' / ' + np, hex2rgb(C.neon), 22, 'right');
+  if (spec.kicker) pill(ctx, P, 124, spec.kicker.toUpperCase(), hex2rgb(C.gold), 20);
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = cover ? 12 : 0;
+  var tsz = 50; ctx.font = '700 ' + tsz + 'px ' + F1; while (tsz > 34 && ctx.measureText(spec.title).width > W - P * 2) { tsz -= 2; ctx.font = '700 ' + tsz + 'px ' + F1; }
+  ctx.fillStyle = '#ffffff'; ctx.fillText(fit(ctx, spec.title, W - P * 2), P, 226);
+  if (spec.sub) { ctx.font = '600 24px ' + F2; ctx.fillStyle = cover ? '#d6e6ff' : C.mut; ctx.fillText(fit(ctx, spec.sub, W - P * 2), P, 266); }
+  ctx.restore();
+  var lg2 = ctx.createLinearGradient(P, 0, W - P, 0); lg2.addColorStop(0, C.neon); lg2.addColorStop(.6, 'rgba(47,123,255,.6)'); lg2.addColorStop(1, 'rgba(47,123,255,0)');
+  ctx.fillStyle = lg2; ctx.fillRect(P, H - 8, W - P * 2, 3);
+  return H;
+}
+function footerIG(ctx, sps, link, H, FH, SPH) {
+  var P = IMG.P, W = IMG.W, fy = H - FH + 4, sy = fy - SPH;
+  if (sps.length) {
+    ctx.font = '700 15px ' + F1; ctx.fillStyle = C.gold; ctx.fillText('PATROCINAN', P, sy + 18);
+    var n = sps.length, gap = 12, bw = Math.min(150, (W - P * 2 - (n - 1) * gap) / n), bh = 70;
+    sps.forEach(function (s, i) {
+      var x = P + i * (bw + gap), yy = sy + 28;
+      rr(ctx, x, yy, bw, bh, 14); ctx.fillStyle = s.im ? '#ffffff' : 'rgba(14,38,82,.95)'; ctx.fill(); ctx.strokeStyle = 'rgba(0,229,255,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+      if (s.im) { var sc = Math.min((bw - 20) / s.im.width, (bh - 14) / s.im.height); ctx.drawImage(s.im, x + (bw - s.im.width * sc) / 2, yy + (bh - s.im.height * sc) / 2, s.im.width * sc, s.im.height * sc); }
+      else { ctx.fillStyle = C.neon; ctx.font = '700 22px ' + F1; ctx.textAlign = 'center'; ctx.fillText(fit(ctx, s.p.nombre, bw - 12), x + bw / 2, yy + 44); ctx.textAlign = 'left'; }
+    });
+  }
+  card(ctx, P, fy, W - P * 2, FH - 20, true);
+  ctx.fillStyle = C.neon; ctx.font = '700 28px ' + F1; ctx.fillText('Descarga la app', P + 26, fy + 40);
+  ctx.fillStyle = C.ice; ctx.font = '500 19px ' + F2; ctx.textAlign = 'right'; ctx.fillText('Resultados en vivo y tus partidos', W - P - 26, fy + 40); ctx.textAlign = 'left';
+  ctx.fillStyle = '#7fe9ff'; ctx.font = '700 21px ' + F2; ctx.fillText(fit(ctx, link.replace(/^https?:\/\//, ''), W - P * 2 - 52), P + 26, fy + 74);
+}
+// reparte los renglones en páginas parejas
+function calPages(CR, PR, ig) {
+  var N = 0; CR.days.forEach(function (d) { N += d.rows.length; });
+  var run = function (lim) {
+    var pages = [], cur = [], cnt = 0, used = 0;
+    CR.days.forEach(function (d) {
+      var rows = d.rows.slice(), first = true;
+      while (rows.length) {
+        var room = Math.min(PR - cnt - 1, lim - used); if (room < 2 && cur.length) { pages.push(cur); cur = []; cnt = 0; used = 0; room = Math.min(PR - 1, lim); }
+        var take = rows.splice(0, Math.max(1, room));
+        var b = { type: 'sched', title: d.label + (first ? '' : ' (cont.)'), rows: take }; if (ig) b.rh = 54;
+        cur.push(b); cnt += take.length + 1; used += take.length; first = false;
+        if (cnt >= PR - 1 || used >= lim) { pages.push(cur); cur = []; cnt = 0; used = 0; }
+      }
+    });
+    if (cur.length) pages.push(cur);
+    return pages;
+  };
+  var g = run(999); if (g.length < 2) return g;
+  var bal = run(Math.ceil(N / g.length) + 1);
+  return bal.length <= g.length ? bal : g;
+}
+var LASTIMG = null;
 
 // =================== MODAL DE MARCADOR ===================
 var SC = null;
@@ -5162,6 +5222,8 @@ A.waCopy = function () { try { navigator.clipboard.writeText(WA_TEXT).then(funct
 // imágenes
 A.img = function (el) {
   var d = el.dataset, k = d.k;
+  if (el.dataset && !el.__ig) { LASTIMG = Object.assign({}, d); }
+  if (el.tagName) IGMODE = false;
   closeModalSilent();
   if (k === 't') { var t = X.T[d.t]; return shareImages(imgTorneoSpecs(t, d.x, d.x === 'ranking' || d.x === 'calendario' ? null : d.c, d.n ? +d.n : null, d.f), t.nombre); }
   if (k === 'retaR') return shareImages(imgRetaRoundSpec(X.R[d.r], +d.n), 'Reta de pádel');
@@ -6587,6 +6649,123 @@ function tfHzHTML(TF) {
     ds.map(function (d) { var x = (TF.horario || {})[d] || {}; return '<div style="margin-bottom:10px"><div class="sm b" style="color:var(--neon);margin-bottom:6px">' + h(fdate(d)) + '</div><div class="grid2"><div class="fld" style="margin:0"><label>Empieza</label><input class="inp" type="time" data-hz="' + d + '" data-hk="ini" value="' + h(x.ini || '') + '"></div><div class="fld" style="margin:0"><label>Termina</label><input class="inp" type="time" data-hz="' + d + '" data-hk="fin" value="' + h(x.fin || '') + '"></div></div></div>'; }).join('') +
     '<div class="xs dim">Si dejas "Empieza" vacío se usa la hora de inicio del torneo (' + h(TF.hora || '09:00') + '). Si dejas "Termina" vacío, ese día no tiene hora límite.</div></div>';
 }
+
+A.imgIG = function (el) { IGMODE = !!el.dataset.v; closeModalSilent(); if (LASTIMG) A.img({ dataset: LASTIMG }); };
+
+// =================== MOVER UNA PAREJA DE CATEGORÍA / GRUPO SIN REHACER LA PROGRAMACIÓN ===================
+var MV = null;
+function hm2m(x) { var q = String(x || '0:0').split(':'); return (+q[0]) * 60 + (+q[1] || 0); }
+function nowHM() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function tAllSlots(t) {
+  var dur = +t.dur || 40, slot = dur + Math.max(0, +t.desc || 0), SL = tSlots(t, dur, slot);
+  if (SL) return SL.list.slice();
+  var out = [], h0 = t.hora || '09:00', n = 0; while (n++ < 40 && h0 <= '23:00') { out.push({ f: t.fecha, h: h0 }); h0 = addMin(h0, slot); if (h0 < (t.hora || '09:00')) break; }
+  return out;
+}
+function tDaysAll(t) { var d = tDaysOf(t); return d.length ? d : [t.fecha]; }
+// busca el primer hueco libre (cancha sin partido encima y sin que ninguna de las 4 personas juegue a esa hora)
+function mvFind(t, m, busy, P) {
+  var C = Math.max(1, +t.canchas || 1), dur = +t.dur || 40, td = today(), nh = nowHM();
+  var ppl = mPlayers(m, P), slots = tAllSlots(t), best = null;
+  for (var pass = 0; pass < 2 && !best; pass++) {
+    for (var i = 0; i < slots.length && !best; i++) {
+      var sl = slots[i]; if (sl.f < td || (sl.f === td && sl.h < nh)) continue;
+      var s0 = hm2m(sl.h), e0 = s0 + dur;
+      if (pass === 0) { var ok = true; [P[m.pa], P[m.pb]].forEach(function (p) { var w = p && winFor(p, sl.f); if (p && (!w || (w.d && sl.h < w.d) || (w.h && addMin(sl.h, dur) > w.h))) ok = false; }); if (!ok) continue; }
+      var pBusy = busy.some(function (b) { return b.f === sl.f && b.s < e0 && s0 < b.e && b.ppl.some(function (x) { return ppl.indexOf(x) >= 0; }); });
+      if (pBusy) continue;
+      for (var c = 1; c <= C; c++) {
+        if (!busy.some(function (b) { return b.f === sl.f && b.c === c && b.s < e0 && s0 < b.e; })) { best = { f: sl.f, h: sl.h, c: c, conf: pass > 0 }; break; }
+      }
+    }
+  }
+  return best;
+}
+function mvBusy(t, skip) {
+  var dur = +t.dur || 40, out = [];
+  (X.MT[t.id] || []).forEach(function (m) { if (skip[m.id] || !m.hora || m.estado === 'bye') return; var s0 = hm2m(m.hora); out.push({ f: m.fecha || t.fecha, s: s0, e: s0 + dur, c: +m.cancha || 0, ppl: mPlayers(m) }); });
+  return out;
+}
+A.mvPair = function (el) {
+  var p = X.P[el.dataset.id], t = X.T[p.torneoId];
+  MV = { pid: p.id, tid: t.id, cat: p.cat, g: p.grupo || '', rows: null };
+  mvDraw();
+};
+function mvPlan() {
+  var p = X.P[MV.pid], t = X.T[MV.tid], P2 = Object.assign({}, X.P), np = Object.assign({}, p, { cat: MV.cat, grupo: MV.g }); P2[p.id] = np;
+  var old = (X.MT[t.id] || []).filter(function (m) { return m.fase === 'grupo' && (m.pa === p.id || m.pb === p.id); });
+  var mates = pairsOf(t.id, MV.cat).filter(function (x) { return x.id !== p.id && x.grupo === MV.g && MV.g; });
+  var skip = {}; old.forEach(function (m) { skip[m.id] = 1; });
+  var busy = mvBusy(t, skip), dur = +t.dur || 40, rows = [];
+  mates.forEach(function (o, i) {
+    var m = { id: uid('m'), torneoId: t.id, cat: MV.cat, fase: 'grupo', grupo: MV.g, pa: p.id, pb: o.id, estado: 'pend' };
+    var keep = MV.rows && MV.rows[i] && MV.rows[i].pb === o.id && MV.rows[i].man ? MV.rows[i] : null;
+    var sl = keep ? { f: keep.f, h: keep.h, c: keep.c, conf: false } : mvFind(t, m, busy, P2);
+    if (sl) { m.fecha = sl.f; m.hora = sl.h; m.cancha = sl.c; var s0 = hm2m(sl.h); busy.push({ f: sl.f, s: s0, e: s0 + dur, c: sl.c, ppl: mPlayers(m, P2) }); }
+    rows.push({ pb: o.id, f: m.fecha || '', h: m.hora || '', c: m.cancha || 1, man: keep ? 1 : 0, m: m });
+  });
+  return { p: p, np: np, t: t, old: old, mates: mates, rows: rows, P2: P2 };
+}
+function mvDraw() {
+  var t = X.T[MV.tid], p = X.P[MV.pid], gs = groupsOf(t, MV.cat).filter(function (g) { return !(MV.cat === p.cat && g === p.grupo && pairsOf(t.id, MV.cat).filter(function (x) { return x.grupo === g; }).length < 2); });
+  if (MV.g && gs.indexOf(MV.g) < 0 && !(MV.cat === p.cat && MV.g === p.grupo)) MV.g = '';
+  if (!MV.g && gs.length) MV.g = gs[0];
+  var PL = mvPlan(); MV.rows = PL.rows;
+  var same = MV.cat === p.cat && MV.g === (p.grupo || '');
+  var C = Math.max(1, +t.canchas || 1), days = tDaysAll(t);
+  var fin = PL.old.filter(function (m) { return m.estado === 'fin'; }).length;
+  var hasElim = matchesOf(t.id, MV.cat, 'elim').length > 0 || (p.cat !== MV.cat && matchesOf(t.id, p.cat, 'elim').length > 0);
+  var oldG = pairsOf(t.id, p.cat).filter(function (x) { return x.id !== p.id && x.grupo === p.grupo; }).length;
+  var html = '<h3>Mover pareja</h3><div class="sm b" style="margin:-4px 0 2px">' + pairName(p, true) + '</div><div class="xs mut" style="margin-bottom:12px">Ahora: ' + h(p.cat) + (p.grupo ? ' · Grupo ' + h(p.grupo) : ' · sin grupo') + '. Solo se mueven los partidos de esta pareja; la demás programación no cambia.</div>' +
+    '<div class="grid2"><div class="fld"><label>Categoría</label><select class="inp" id="mvCat">' + (t.cats || []).map(function (c) { return '<option' + (c === MV.cat ? ' selected' : '') + '>' + h(c) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld"><label>Grupo</label><select class="inp" id="mvG">' + (gs.length ? gs.map(function (g) { return '<option value="' + h(g) + '"' + (g === MV.g ? ' selected' : '') + '>Grupo ' + h(g) + ' (' + pairsOf(t.id, MV.cat).filter(function (x) { return x.grupo === g && x.id !== p.id; }).length + ' parejas)</option>'; }).join('') : '<option value="">Esa categoría no tiene grupos</option>') + '</select></div></div>';
+  if (same) html += '<div class="xs mut" style="margin:4px 0 12px">Ya está en esa categoría y grupo.</div>';
+  else {
+    if (PL.old.length) html += '<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(255,92,122,.4)"><div class="xs b" style="color:var(--bad)">Se quitan ' + PL.old.length + ' partido(s) de su grupo actual' + (fin ? ' (' + fin + ' ya con resultado)' : '') + '</div>' + PL.old.map(function (m) { return '<div class="xs mut" style="margin-top:3px">' + h(sbPair(X.P[m.pa])) + ' vs ' + h(sbPair(X.P[m.pb])) + (m.hora ? ' · ' + h(fdate(m.fecha || t.fecha)) + ' ' + h(m.hora) + ' C' + m.cancha : '') + (m.estado === 'fin' ? ' · <b>' + h(scoreStr(m)) + '</b>' : '') + '</div>'; }).join('') + (oldG === 1 ? '<div class="xs" style="color:var(--gold);margin-top:6px">Ojo: su grupo actual se queda con 1 sola pareja.</div>' : '') + '</div>';
+    html += '<div class="xs b" style="margin:6px 0 8px">Partidos nuevos (' + PL.rows.length + ') · horario sugerido en canchas libres, puedes cambiarlo:</div>' +
+      PL.rows.map(function (r, i) {
+        var w = r.h ? pairTimeIssue(Object.assign({}, r.m, { fecha: r.f }), r.h, PL.P2) : 'Sin hueco libre: pon día, hora y cancha';
+        var clash = r.h && mvClash(t, PL, i);
+        return '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="sm b ell">vs ' + h(sbPair(X.P[r.pb])) + '</div>' +
+          '<div class="row" style="gap:6px;margin-top:8px"><select class="inp" data-mvf="' + i + '" style="flex:1.3;min-width:0;padding:0 6px">' + days.map(function (d) { return '<option value="' + d + '"' + (d === r.f ? ' selected' : '') + '>' + h(fdate(d)) + '</option>'; }).join('') + '</select>' +
+          '<input class="inp" type="time" data-mvh="' + i + '" value="' + h(r.h) + '" style="flex:1;min-width:0;padding:0 6px"><select class="inp" data-mvc="' + i + '" style="flex:.8;min-width:0;padding:0 6px">' + Array.from({ length: C }, function (_, k) { return '<option value="' + (k + 1) + '"' + (+r.c === k + 1 ? ' selected' : '') + '>C' + (k + 1) + '</option>'; }).join('') + '</select></div>' +
+          (w || clash ? '<div class="xs" style="color:var(--bad);margin-top:6px">⚠ ' + h([w, clash].filter(Boolean).join(' · ')) + '</div>' : '<div class="xs" style="color:var(--ok);margin-top:6px">✓ Cancha libre y les queda el horario</div>') + '</div>';
+      }).join('') +
+      (PL.rows.length ? '<button class="btn sm blk" data-a="mvRe" style="margin-bottom:6px">↻ Buscar horarios otra vez</button>' : '') +
+      (hasElim ? '<div class="xs" style="color:var(--gold);margin:6px 0">Esa categoría ya tiene eliminatoria generada; revísala después de mover.</div>' : '');
+  }
+  html += '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button><button class="btn pri" data-a="mvGo"' + (same ? ' disabled' : '') + '>Mover pareja</button></div>';
+  modal(html);
+  $('#mvCat').onchange = function () { MV.cat = this.value; MV.g = ''; MV.rows = null; mvDraw(); };
+  $('#mvG').onchange = function () { MV.g = this.value; MV.rows = null; mvDraw(); };
+  $$('[data-mvf],[data-mvh],[data-mvc]').forEach(function (i) { i.onchange = function () { mvRead(); mvDraw(); }; });
+}
+function mvRead() {
+  (MV.rows || []).forEach(function (r, i) { var f = $('[data-mvf="' + i + '"]'), hh = $('[data-mvh="' + i + '"]'), c = $('[data-mvc="' + i + '"]'); if (f) { r.f = f.value; r.h = hh.value; r.c = +c.value; r.man = 1; } });
+}
+function mvClash(t, PL, i) {
+  var r = PL.rows[i], dur = +t.dur || 40, s0 = hm2m(r.h), e0 = s0 + dur, skip = {}; PL.old.forEach(function (m) { skip[m.id] = 1; });
+  var busy = mvBusy(t, skip); PL.rows.forEach(function (o, k) { if (k !== i && o.h) { var a = hm2m(o.h); busy.push({ f: o.f, s: a, e: a + dur, c: +o.c, ppl: mPlayers(Object.assign({}, o.m), PL.P2), k: 1 }); } });
+  var ppl = mPlayers(r.m, PL.P2), msg = [];
+  if (busy.some(function (b) { return b.f === r.f && b.c === +r.c && b.s < e0 && s0 < b.e; })) msg.push('la cancha ' + r.c + ' está ocupada a esa hora');
+  if (busy.some(function (b) { return b.f === r.f && b.s < e0 && s0 < b.e && b.ppl.some(function (x) { return ppl.indexOf(x) >= 0; }); })) msg.push('alguno de los jugadores ya juega a esa hora');
+  return msg.join(' · ');
+}
+A.mvRe = function () { MV.rows = null; mvDraw(); };
+A.mvGo = function () {
+  mvRead(); var PL = mvPlan(), t = PL.t;
+  if (PL.rows.some(function (r) { return !r.h; })) return toast('Falta poner hora a algún partido', true);
+  var fin = PL.old.filter(function (m) { return m.estado === 'fin'; }).length;
+  var go = function () {
+    var newM = PL.rows.map(function (r) { var m = Object.assign({}, r.m, { fecha: r.f, hora: r.h, cancha: +r.c }); m.conf = !!pairTimeIssue(m, m.hora, PL.P2); var mx = 0; (X.MT[t.id] || []).forEach(function (x) { if ((x.fecha || t.fecha) === m.fecha && x.hora === m.hora && x.turno) mx = x.turno; }); if (mx) m.turno = mx; else { var all = 0; (X.MT[t.id] || []).forEach(function (x) { if (x.turno > all) all = x.turno; }); m.turno = all + 1; } return m; });
+    var ch = PL.old.length ? del('partidos', PL.old.map(function (m) { return m.id; })) : Promise.resolve();
+    ch.then(function () { return save('parejas', [Object.assign({}, PL.p, { cat: MV.cat, grupo: MV.g })]); })
+      .then(function () { return newM.length ? save('partidos', newM, 'Pareja movida a ' + MV.cat + ' · Grupo ' + MV.g) : null; })
+      .then(function () { MV = null; closeModal(); S.cat[t.id] = PL.np.cat; S.filt['t' + t.id] = 'partidos'; render(); }).catch(function (e) { toast(e.message, true); });
+  };
+  if (fin) return ask('Se borrarán ' + fin + ' resultado(s) que esta pareja ya tenía en su grupo anterior. ¿Seguir?', 'Mover', true).then(function (ok) { if (ok) go(); });
+  go();
+};
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
