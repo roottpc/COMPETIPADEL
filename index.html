@@ -3888,6 +3888,8 @@ TSUB.grupos = function (t, cat, can) {
   var cfg = cs.cfg;
   if (can) html += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri grow" data-a="draw" data-t="' + t.id + '" data-c="' + h(cat) + '">' + ICON.dice + (cs.gs.length ? 'Volver a sortear' : 'Sortear grupos') + '</button>' + '<button class="btn" data-a="grpEdit" data-t="' + t.id + '" data-c="' + h(cat) + '">✏️ ' + (cs.gs.length ? 'Editar grupos' : 'Armar a mano') + '</button>' + (cs.gs.length ? '<button class="btn" data-a="resched" data-t="' + t.id + '">Reasignar canchas</button>' : '') + '</div><div class="xs mut" style="margin:6px 0 10px">Grupos de ' + cfg.tam + ' · pasan ' + cfg.pasan + (cfg.extra ? ' + ' + cfg.extra + ' mejores' : '') + ' · el sorteo equilibra por ELO de la pareja (serpentina). Con ✏️ puedes mover o intercambiar parejas entre grupos.</div>';
   if (!cs.gs.length) return html + empty('dice', 'Aún no se sortean los grupos de ' + h(cat) + '.');
+  var sinG = pairsOf(t.id, cat).filter(function (p) { return !p.grupo; });
+  if (can && sinG.length) html += '<div class="card" style="border-color:rgba(255,209,102,.55);margin:10px 0 12px;padding:12px 14px"><div class="sm b" style="color:var(--gold)">' + sinG.length + ' pareja(s) sin grupo</div><div class="xs mut" style="margin:4px 0 10px">Métela a un grupo sin mover los horarios de los demás: solo se crean sus partidos y tú eliges día, hora y cancha.</div>' + sinG.map(function (p) { return '<button class="btn sm blk" style="margin-bottom:6px" data-a="mvPair" data-id="' + p.id + '">🔀 ' + pairName(p) + ' → meter a un grupo</button>'; }).join('') + '</div>';
   html += shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="grupos"', 'Imagen de los grupos para WhatsApp');
   html += '<div class="gridA">' + cs.gs.map(function (g) { return groupCard(t, cat, g, cs); }).join('') + '</div>';
   return html;
@@ -5777,34 +5779,64 @@ A.geSave = function () {
   if (solo.length) return toast('El grupo ' + solo.join(', ') + ' necesita al menos 2 parejas.', true);
   var changed = {}; ps.forEach(function (p) { var ng = asg[p.id]; if ((p.grupo || '') !== ng) { if (p.grupo) changed[p.grupo] = 1; changed[ng] = 1; } });
   if (!Object.keys(changed).length) { closeModal(); return toast('Sin cambios'); }
-  var gms = matchesOf(t.id, cat, 'grupo'), dels = gms.filter(function (m) { return changed[m.grupo]; });
-  var finN = dels.filter(function (m) { return m.estado === 'fin'; }).length, hasElim = matchesOf(t.id, cat, 'elim').length > 0;
-  var played = (X.MT[t.id] || []).some(function (m) { return m.fase === 'grupo' && m.estado === 'fin'; });
-  var msg = 'Se rehacen los partidos de los grupos ' + Object.keys(changed).sort().join(', ') + '.' + (finN ? ' Se borrarán ' + finN + ' resultado(s) ya capturados de esos grupos.' : '') + (hasElim ? ' El cuadro de eliminatoria ya generado tendrás que volver a generarlo.' : '') + (played ? ' Los partidos nuevos se acomodan después del último turno.' : ' Se reacomodan horarios y canchas de los partidos pendientes.') + ' ¿Continuar?';
-  ask(msg, 'Guardar grupos', finN > 0).then(function (ok) {
-    if (!ok) return;
-    var P2 = Object.assign({}, X.P), upP = [], catIdx = (t.cats || []).indexOf(cat);
-    Object.keys(changed).forEach(function (g) {
-      ps.filter(function (p) { return asg[p.id] === g; }).sort(function (a, b) { return pairElo(b) - pairElo(a); }).forEach(function (p, k) { var c = Object.assign({}, p, { grupo: g, sem: k + 1 }); upP.push(c); P2[p.id] = c; });
-    });
-    var newM = [];
-    Object.keys(changed).forEach(function (g) {
-      var ids = ps.filter(function (p) { return asg[p.id] === g; }).map(function (p) { return p.id; });
-      rrRounds(ids).forEach(function (round, ri) { round.forEach(function (pr) { newM.push({ id: uid('m'), torneoId: t.id, cat: cat, fase: 'grupo', grupo: g, pa: pr[0], pb: pr[1], estado: 'pend', _rr: ri, _k: ri * 100000 + gIdx(g) * 10 + catIdx }); }); });
-    });
-    var delSet = {}; dels.forEach(function (m) { delSet[m.id] = 1; });
-    var all = newM;
-    if (!played) {
-      var others = matchesOf(t.id, null, 'grupo').filter(function (m) { return !delSet[m.id] && m.estado !== 'fin'; }).map(function (m) { var c = Object.assign({}, m); c._k = (m._rr || 0) * 100000 + gIdx(m.grupo || 'A') * 10 + (t.cats || []).indexOf(m.cat); return c; });
-      all = newM.concat(others); schedule(t, all, 1, P2);
-    } else {
-      var mx = 0; (X.MT[t.id] || []).forEach(function (m) { if (!delSet[m.id] && m.turno > mx) mx = m.turno; });
-      schedule(t, newM, mx + 1, P2);
-    }
-    var ch = dels.length ? del('partidos', dels.map(function (m) { return m.id; })) : Promise.resolve();
-    ch.then(function () { return save('parejas', upP); }).then(function () { return save('partidos', all, 'Grupos guardados'); })
-      .then(function () { GE = null; closeModal(); S.filt['t' + t.id] = 'grupos'; render(); }).catch(function (e) { toast(e.message, true); });
+  // ---- incremental: se conservan los partidos que siguen igual (con su horario); solo se agregan/quitan los necesarios
+  var gms = matchesOf(t.id, cat, 'grupo'), want = {}, have = {}, dels = [], newM = [], catIdx = (t.cats || []).indexOf(cat);
+  Object.keys(changed).forEach(function (g) {
+    var ids = ps.filter(function (p) { return asg[p.id] === g; }).map(function (p) { return p.id; });
+    rrRounds(ids).forEach(function (round, ri) { round.forEach(function (pr) { want[g + '|' + [pr[0], pr[1]].sort().join('|')] = { g: g, pr: pr, ri: ri }; }); });
   });
+  gms.forEach(function (m) {
+    var g0 = m.grupo; if (!changed[g0] && !(asg[m.pa] && asg[m.pa] !== g0) && !(asg[m.pb] && asg[m.pb] !== g0)) return;
+    var k = (asg[m.pa] === asg[m.pb] ? asg[m.pa] : '?') + '|' + [m.pa, m.pb].sort().join('|');
+    if (want[k] && !have[k]) { have[k] = 1; if (m.grupo !== asg[m.pa]) newM.push(Object.assign({}, m, { grupo: asg[m.pa], _keep: 1 })); }
+    else dels.push(m);
+  });
+  Object.keys(want).forEach(function (k) { if (have[k]) return; var w = want[k]; newM.push({ id: uid('m'), torneoId: t.id, cat: cat, fase: 'grupo', grupo: w.g, pa: w.pr[0], pb: w.pr[1], estado: 'pend', _rr: w.ri }); });
+  var keepMoved = newM.filter(function (m) { return m._keep; }); newM = newM.filter(function (m) { return !m._keep; });
+  var finN = dels.filter(function (m) { return m.estado === 'fin'; }).length, hasElim = matchesOf(t.id, cat, 'elim').length > 0;
+  if (!newM.length && !dels.length && !keepMoved.length) { }
+  var P2 = Object.assign({}, X.P), upP = [];
+  Object.keys(changed).forEach(function (g) {
+    ps.filter(function (p) { return asg[p.id] === g; }).sort(function (a, b) { return pairElo(b) - pairElo(a); }).forEach(function (p, k) { var c = Object.assign({}, p, { grupo: g, sem: k + 1 }); upP.push(c); P2[p.id] = c; });
+  });
+  // horario sugerido en huecos libres para los partidos nuevos (no se mueve ningún otro)
+  var skip = {}; dels.forEach(function (m) { skip[m.id] = 1; });
+  var busy = mvBusy(t, skip), dur = +t.dur || 40;
+  newM.sort(function (a, b) { return (a._rr || 0) - (b._rr || 0); }).forEach(function (m) { var sl = mvFind(t, m, busy, P2); if (sl) { m.fecha = sl.f; m.hora = sl.h; m.cancha = sl.c; var s0 = hm2m(sl.h); busy.push({ f: sl.f, s: s0, e: s0 + dur, c: sl.c, ppl: mPlayers(m, P2) }); } delete m._rr; });
+  GEP = { tid: t.id, cat: cat, dels: dels, newM: newM, keep: keepMoved, upP: upP, P2: P2, finN: finN, hasElim: hasElim };
+  geReview();
+};
+var GEP = null;
+function geReview() {
+  var t = X.T[GEP.tid], C = Math.max(1, +t.canchas || 1), days = tDaysAll(t);
+  var PL = { old: GEP.dels, rows: GEP.newM.map(function (m) { return { f: m.fecha || t.fecha, h: m.hora || '', c: +m.cancha || 1, m: m }; }), P2: GEP.P2 };
+  var html = '<h3>Guardar grupos</h3><div class="xs mut" style="margin:-6px 0 12px">Los partidos que ya existen se quedan con su mismo horario. Solo se agregan y quitan los necesarios.</div>';
+  if (GEP.dels.length) html += '<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(255,92,122,.4)"><div class="xs b" style="color:var(--bad)">Se quitan ' + GEP.dels.length + ' partido(s)' + (GEP.finN ? ' (' + GEP.finN + ' con resultado)' : '') + '</div>' + GEP.dels.map(function (m) { return '<div class="xs mut" style="margin-top:3px">' + meLine(t, m) + (m.estado === 'fin' ? ' · <b>' + h(scoreStr(m)) + '</b>' : '') + '</div>'; }).join('') + '</div>';
+  if (GEP.newM.length) html += '<div class="xs b" style="margin:6px 0 8px">Partidos nuevos (' + GEP.newM.length + ') · horario sugerido en canchas libres, cámbialo si quieres:</div>' + PL.rows.map(function (r, i) {
+    var w = r.h ? pairTimeIssue(Object.assign({}, r.m, { fecha: r.f }), r.h, GEP.P2) : 'Sin hueco libre: pon día, hora y cancha', clash = r.h && mvClash(t, PL, i);
+    return '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="sm b ell">' + h(sbPair(GEP.P2[r.m.pa])) + ' vs ' + h(sbPair(GEP.P2[r.m.pb])) + ' <span class="xs mut">· Grupo ' + h(r.m.grupo) + '</span></div>' +
+      '<div class="row" style="gap:6px;margin-top:8px"><select class="inp" data-gef="' + i + '" style="flex:1.3;min-width:0;padding:0 6px">' + days.concat(days.indexOf(r.f) < 0 ? [r.f] : []).map(function (d) { return '<option value="' + d + '"' + (d === r.f ? ' selected' : '') + '>' + h(fdate(d)) + '</option>'; }).join('') + '</select>' +
+      '<input class="inp" type="time" data-geh="' + i + '" value="' + h(r.h) + '" style="flex:1;min-width:0;padding:0 6px"><select class="inp" data-gec="' + i + '" style="flex:.8;min-width:0;padding:0 6px">' + Array.from({ length: C }, function (_, k) { return '<option value="' + (k + 1) + '"' + (+r.c === k + 1 ? ' selected' : '') + '>C' + (k + 1) + '</option>'; }).join('') + '</select></div>' +
+      (w || clash ? '<div class="xs" style="color:var(--gold);margin-top:6px">⚠ ' + h([w, clash].filter(Boolean).join(' · ')) + ' (puedes guardar igual)</div>' : '<div class="xs" style="color:var(--ok);margin-top:6px">✓ Cancha libre y les queda el horario</div>') + '</div>';
+  }).join('');
+  if (!GEP.newM.length && !GEP.dels.length) html += '<div class="xs mut" style="margin-bottom:10px">No cambia ningún partido; solo se actualizan los grupos.</div>';
+  if (GEP.hasElim) html += '<div class="xs" style="color:var(--gold);margin:6px 0">Ya hay eliminatoria generada en esta categoría; revísala después.</div>';
+  html += '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button><button class="btn pri" data-a="geGo">Guardar grupos</button></div>';
+  modal(html);
+  $$('[data-gef],[data-geh],[data-gec]').forEach(function (el) { el.onchange = function () { geRead(); geReview(); }; });
+}
+function geRead() { GEP.newM.forEach(function (m, i) { var f = $('[data-gef="' + i + '"]'); if (!f) return; m.fecha = f.value; m.hora = $('[data-geh="' + i + '"]').value; m.cancha = +$('[data-gec="' + i + '"]').value; }); }
+A.geGo = function () {
+  geRead(); var t = X.T[GEP.tid], P = GEP;
+  var go = function () {
+    var upd = {}; P.newM.concat(P.keep).forEach(function (m) { var c = Object.assign({}, m); delete c._keep; if (c.hora) c.conf = !!pairTimeIssue(c, c.hora, P.P2); upd[c.id] = c; });
+    var ch = P.dels.length ? del('partidos', P.dels.map(function (m) { return m.id; })) : Promise.resolve();
+    ch.then(function () { return P.upP.length ? save('parejas', P.upP) : null; })
+      .then(function () { return Object.keys(upd).length ? sbCommit(t, upd) : null; })
+      .then(function () { GE = null; GEP = null; closeModal(); toast('Grupos guardados'); S.filt['t' + t.id] = 'grupos'; render(); }).catch(function (e) { toast(e.message, true); });
+  };
+  if (P.finN) return ask('Se borrarán ' + P.finN + ' resultado(s) de partidos que ya no aplican. ¿Seguir?', 'Guardar', true).then(function (ok) { if (ok) go(); });
+  go();
 };
 
 // =================== LINK DE REGISTRO DEL TORNEO ===================
