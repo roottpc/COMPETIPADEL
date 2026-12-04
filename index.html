@@ -3801,6 +3801,7 @@ function matchCard(m, courtLbl) {
   var lbl = courtLbl || (m.cancha || '–');
   return '<div class="mt' + (fin ? ' fin' : '') + '" data-a="score" data-id="' + m.id + '"><div class="ct"><b' + (String(lbl).length > 2 ? ' style="font-size:13px"' : '') + '>' + h(lbl) + '</b><span>' + (courtLbl ? 'CANCHA' : 'CANCHA') + '</span></div><div class="grow col" style="justify-content:center">' +
     (m.torneoId ? '<div class="xs dim">' + (m.fase === 'grupo' ? h(m.cat) + ' · Grupo ' + h(m.grupo) : m.fase === 'liga' ? h(m.cat) + ' · Jornada ' + m.jornada : h(m.cat) + ' · ' + h(m.label || '')) + (m.fecha && m.fase !== 'liga' && X.T[m.torneoId] && m.fecha !== X.T[m.torneoId].fecha ? ' · ' + h(fdate(m.fecha)) : '') + (m.hora ? ' · ' + h(m.hora) : '') + (!fin && m.repro ? ' · <span style="color:var(--gold)">⏸ ' + h(reproTxt(m)) + '</span>' : '') + (!fin && m.torneoId && canT(X.T[m.torneoId]) && pairTimeIssue(m) ? ' · <span style="color:var(--gold)">⚠ fuera de su horario</span>' : '') + '</div>' : '') +
+    (!fin && m.torneoId && m.pa && m.pb && canT(X.T[m.torneoId]) ? (function () { var w = pairTimeIssue(m); return w ? '<div class="xs" style="color:var(--bad);margin:2px 0 4px">⚠ ' + h(w) + '</div>' : ''; })() : '') +
     '<div class="sd' + sa + '"><span class="n">' + A + '</span><span class="s">' + (fin ? scoreHTML(m, 'a') : '') + '</span></div><div class="sd' + sb + '"><span class="n">' + B + '</span><span class="s">' + (fin ? scoreHTML(m, 'b') : '') + '</span></div></div></div>';
 }
 
@@ -5422,29 +5423,45 @@ A.fmtSet = function (el) {
 };
 
 // =================== HORARIOS RESTRINGIDOS POR PAREJA ===================
-function pairWin(p) { return p && (p.hd || p.hh) ? { d: p.hd || '', h: p.hh || '' } : null; }
-function winTxt(p) { var w = pairWin(p); if (!w) return ''; return w.d && w.h ? w.d + '–' + w.h : w.d ? 'desde ' + w.d : 'hasta ' + w.h; }
+function pairWin(p) { return p && (p.hd || p.hh || (p.dd || []).length || (p.wd || []).length) ? { d: p.hd || '', h: p.hh || '' } : null; }
+var DLW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function dayTxtP(p) {
+  if ((p.dd || []).length) return 'solo ' + p.dd.slice().sort().map(fdate).join(', ');
+  if ((p.wd || []).length) { var o = [1, 2, 3, 4, 5, 6, 0].filter(function (x) { return p.wd.map(Number).indexOf(x) >= 0; }).map(function (x) { return DLW[x]; }); return 'solo ' + (o.length > 1 ? o.slice(0, -1).join(', ') + ' y ' + o[o.length - 1] : o[0]); }
+  return '';
+}
+function winTxt(p) { var w = pairWin(p); if (!w) return ''; var hs = w.d && w.h ? w.d + '–' + w.h : w.d ? 'desde ' + w.d : w.h ? 'hasta ' + w.h : ''; var ds = dayTxtP(p); return ds && hs ? ds + ' · ' + hs : ds || hs; }
+function dayOk(p, f) {
+  if (!p || !f) return true;
+  if ((p.dd || []).length && p.dd.indexOf(f) < 0) return false;
+  if ((p.wd || []).length) { var q = String(f).split('-'); if (p.wd.map(Number).indexOf(new Date(+q[0], +q[1] - 1, +q[2]).getDay()) < 0) return false; }
+  return true;
+}
 // '' si está bien; texto si la hora no le queda a alguna pareja
 function pairTimeIssue(m, hora, P, dur) {
   if (!m.torneoId) return '';
-  P = P || X.P; hora = hora || m.hora; if (!hora) return '';
-  var t = X.T[m.torneoId] || {}; dur = dur || +t.dur || 40;
-  var fin = addMin(hora, dur), msg = [];
+  P = P || X.P; hora = hora || m.hora;
+  var t = X.T[m.torneoId] || {}, f = m.fecha || t.fecha, msg = []; dur = dur || +t.dur || 40;
+  [P[m.pa], P[m.pb]].forEach(function (p) { if (p && !dayOk(p, f)) msg.push(pName(p.j1) + '/' + pName(p.j2) + ' no puede el ' + fdate(f) + ' (' + dayTxtP(p) + ')'); });
+  if (!hora) return msg.join(' · ');
+  var fin = addMin(hora, dur);
   [P[m.pa], P[m.pb]].forEach(function (p) { if (!p) return; if (p.hd && hora < p.hd) msg.push(pName(p.j1) + '/' + pName(p.j2) + ' puede desde ' + p.hd); if (p.hh && fin > p.hh) msg.push(pName(p.j1) + '/' + pName(p.j2) + ' puede hasta ' + p.hh); });
   return msg.join(' · ');
 }
 A.pairTime = function (el) {
   var p = X.P[el.dataset.id]; if (!p) return;
+  PTD = { dd: (p.dd || []).slice(), wd: (p.wd || []).map(Number), extra: [] };
   modal('<h3>Horario de la pareja</h3><div class="sm b" style="margin:-4px 0 4px">' + pairName(p, true) + '</div><div class="xs mut" style="margin-bottom:12px">Si esta pareja solo puede a ciertas horas, ponlo aquí. Al sortear o reasignar canchas la app le acomoda sus partidos dentro de ese horario, y te avisa si un partido queda fuera.</div>' +
     '<div class="fld"><label>Solo puede a esta hora (rápido)</label><div class="row" style="gap:8px"><input class="inp" type="time" id="ptX" style="flex:1"><button class="btn sm" data-a="ptFix" data-id="' + p.id + '">Usar</button></div><div class="xs dim">Llena "desde" y "hasta" para que su partido caiga justo a esa hora.</div></div>' +
     '<div class="grid2"><div class="fld"><label>Puede desde</label><input class="inp" type="time" id="ptD" value="' + h(p.hd || '') + '"></div><div class="fld"><label>Debe terminar antes de</label><input class="inp" type="time" id="ptH" value="' + h(p.hh || '') + '"></div></div>' +
+    ptDaysHTML(p) +
     '<div class="fld"><label>Nota (opcional)</label><input class="inp" id="ptN" value="' + h(p.hn || '') + '" placeholder="Ej. sale de trabajar a las 8"></div>' +
     '<div class="acts">' + (pairWin(p) ? '<button class="btn bad" data-a="ptSave" data-id="' + p.id + '" data-clr="1">Quitar</button>' : '<button class="btn ghost" data-a="close">Cancelar</button>') + '<button class="btn pri" data-a="ptSave" data-id="' + p.id + '">Guardar</button></div>');
 };
 A.ptSave = function (el) {
   var p = X.P[el.dataset.id], clr = el.dataset.clr, d = clr ? '' : $('#ptD').value, hh = clr ? '' : $('#ptH').value;
   if (d && hh && hh <= d) return toast('La hora final debe ser después de la inicial', true);
-  save('parejas', [Object.assign({}, p, { hd: d, hh: hh, hn: clr ? '' : $('#ptN').value.trim() })], clr ? 'Restricción quitada' : 'Horario guardado').then(function () {
+  save('parejas', [Object.assign({}, p, { hd: d, hh: hh, hn: clr ? '' : $('#ptN').value.trim(), dd: clr ? [] : PTD.dd.slice().sort(), wd: clr ? [] : PTD.wd.slice() })], clr ? 'Restricción quitada' : 'Horario guardado').then(function () {
     closeModal();
     var t = X.T[p.torneoId], bad = (X.MT[p.torneoId] || []).filter(function (m) { return m.estado !== 'fin' && (m.pa === p.id || m.pb === p.id) && pairTimeIssue(m); });
     if (bad.length && t) ask('Esta pareja tiene ' + bad.length + ' partido(s) pendientes fuera de su horario. ¿Reasignar canchas y horarios de lo pendiente para respetarlo?', 'Reasignar').then(function (ok) { if (ok) (isLiga(t) ? reschedLeague(t) : reschedule(t)).then(render); else render(); });
@@ -5885,7 +5902,7 @@ A.reproSave = function (el) {
   var m = X.M[el.dataset.id], c = Object.assign({}, m), f = $('#rpF').value, hh = $('#rpH').value;
   c.repro = { de: (m.repro && m.repro.de) || m.fecha || '', dh: (m.repro && m.repro.dh) || m.hora || '', nota: $('#rpN').value.trim(), ts: Date.now() };
   c.fecha = f || ''; c.hora = hh || ''; c.cancha = +$('#rpC').value || m.cancha;
-  c.conf = !!(hh && pairTimeIssue(c, hh));
+  c.conf = !!pairTimeIssue(c, hh);
   save('partidos', [c], f ? 'Partido reprogramado para ' + fdate(f) : 'Partido marcado como pendiente').then(function () { closeModal(); render(); }).catch(function () {});
 };
 A.reproClr = function (el) {
@@ -6273,7 +6290,7 @@ A.adelSave = function (el) {
     var c = Object.assign({}, m);
     c.adel = m.adel || { de: m.fecha || t.fecha || '', dh: m.hora || '', dc: m.cancha || '', ts: Date.now() };
     c.fecha = f; c.hora = hh || ''; c.cancha = cc; c.repro = null;
-    c.conf = !!(hh && pairTimeIssue(c, hh));
+    c.conf = !!pairTimeIssue(c, hh);
     save('partidos', [c], 'Partido adelantado al ' + fdate(f) + (hh ? ' ' + hh : '')).then(function () { closeModal(); render(); }).catch(function () {});
   };
   var clash = hh && (X.MT[t.id] || []).filter(function (x) { return x.id !== m.id && x.estado !== 'fin' && (x.fecha || t.fecha) === f && x.hora === hh && +x.cancha === cc; })[0];
@@ -6319,12 +6336,21 @@ function ligaDatesAfter(t, lastF, n) {
 // reparte los partidos de una jornada en sus días y les pone hora/cancha
 function schedJornada(t, list, dates, keep) {
   var k = Math.max(1, dates.length), q = list.slice().sort(function (a, b) { return (a._k || 0) - (b._k || 0); }), size = Math.ceil(q.length / k);
+  var groups = dates.map(function () { return []; });
+  if (k > 1) {
+    var opts = function (m) { var o = []; dates.forEach(function (f, i) { if (dayOk(X.P[m.pa], f) && dayOk(X.P[m.pb], f)) o.push(i); }); return o.length ? o : dates.map(function (_, i) { return i; }); };
+    q.map(function (m) { return { m: m, o: opts(m) }; }).sort(function (a, b) { return a.o.length - b.o.length || (a.m._k || 0) - (b.m._k || 0); }).forEach(function (x) {
+      var best = x.o[0]; x.o.forEach(function (i) { var li = groups[i].length, lb = groups[best].length; if ((li < size) !== (lb < size) ? li < size : li < lb) best = i; }); groups[best].push(x.m);
+    });
+    groups.forEach(function (g) { g.sort(function (a, b) { return (a._k || 0) - (b._k || 0); }); });
+  } else groups[0] = q;
   for (var i = 0; i < k; i++) {
-    var ch = q.slice(i * size, (i + 1) * size); if (!ch.length) continue;
+    var ch = groups[i]; if (!ch.length) continue;
     var f = dates[i], start = 1;
     if (keep) (X.MT[t.id] || []).forEach(function (m) { if (m.fase === 'liga' && m.estado === 'fin' && (m.fecha || t.fecha) === f && m.turno >= start) start = m.turno + 1; });
     ch.forEach(function (m) { m.fecha = f; });
     schedule(t, ch, start);
+    ch.forEach(function (m) { if (!dayOk(X.P[m.pa], f) || !dayOk(X.P[m.pb], f)) m.conf = true; });
   }
 }
 var LD = null;
@@ -6370,6 +6396,34 @@ function tfDiasHTML(TF) {
 }
 A.tfDia = function (el) { var d = +el.dataset.d; TF.dias = (TF.dias || []).map(Number); var i = TF.dias.indexOf(d); if (i >= 0) TF.dias.splice(i, 1); else TF.dias.push(d); el.classList.toggle('on'); var dm = $('#tfDM'); if (dm) dm.style.display = TF.dias.length > 1 ? '' : 'none'; };
 A.tfDM = function (el) { TF.diasModo = el.dataset.v; [].forEach.call(el.parentNode.children, function (b) { b.classList.toggle('on', b === el); }); };
+
+// =================== DÍAS QUE PUEDE JUGAR LA PAREJA ===================
+var PTD = { dd: [], wd: [], extra: [] };
+function torneoDates(t) {
+  var o = {}; if (t.fecha) o[t.fecha] = 1;
+  (X.MT[t.id] || []).forEach(function (m) { if (m.fecha) o[m.fecha] = 1; });
+  PTD.dd.concat(PTD.extra).forEach(function (f) { o[f] = 1; });
+  return Object.keys(o).sort();
+}
+function ptDaysHTML(p) {
+  var t = X.T[p.torneoId] || {}, body;
+  if (isLiga(t)) {
+    var ld = diasOf(t), ds = ld.length ? DORD.filter(function (x) { return ld.indexOf(x) >= 0; }) : DORD;
+    body = '<div class="chips" style="flex-wrap:wrap" id="ptDays">' + ds.map(function (x) { return '<button type="button" class="chip ' + (PTD.wd.indexOf(x) >= 0 ? 'on' : '') + '" data-a="ptWd" data-d="' + x + '">' + DLARGO[x] + '</button>'; }).join('') + '</div>';
+  } else {
+    body = '<div class="chips" style="flex-wrap:wrap" id="ptDays">' + torneoDates(t).map(function (f) { return '<button type="button" class="chip ' + (PTD.dd.indexOf(f) >= 0 ? 'on' : '') + '" data-a="ptDd" data-f="' + f + '">' + h(fdate(f)) + '</button>'; }).join('') + '</div>' +
+      '<div class="row" style="gap:8px;margin-top:8px"><input class="inp" type="date" id="ptNewF" style="flex:1"><button type="button" class="btn sm" data-a="ptAddF">+ Otra fecha</button></div>';
+  }
+  return '<div class="fld"><label>Días que puede jugar</label>' + body + '<div class="xs dim" style="margin-top:4px">Marca solo los días que SÍ puede. Si no marcas ninguno, puede cualquier día.</div></div>';
+}
+function ptDaysRedraw(p) { var w = $('#ptDays'); if (!w) return; var fld = w.closest('.fld'), tmp = document.createElement('div'); tmp.innerHTML = ptDaysHTML(p); fld.parentNode.replaceChild(tmp.firstChild, fld); }
+A.ptWd = function (el) { var d = +el.dataset.d, i = PTD.wd.indexOf(d); if (i >= 0) PTD.wd.splice(i, 1); else PTD.wd.push(d); el.classList.toggle('on', i < 0); };
+A.ptDd = function (el) { var f = el.dataset.f, i = PTD.dd.indexOf(f); if (i >= 0) PTD.dd.splice(i, 1); else PTD.dd.push(f); el.classList.toggle('on', i < 0); };
+A.ptAddF = function (el) {
+  var f = $('#ptNewF').value; if (!f) return toast('Elige la fecha', true);
+  if (PTD.dd.indexOf(f) < 0) PTD.dd.push(f); if (PTD.extra.indexOf(f) < 0) PTD.extra.push(f);
+  var btn = $('[data-a=ptSave]:not([data-clr])'); ptDaysRedraw(X.P[btn.dataset.id]);
+};
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
