@@ -3711,7 +3711,7 @@ VIEWS.inicio = function () {
 function torneoCard(t) {
   var lg = isLiga(t) ? '<span class="bdg y">LIGA' + (curJornada(t) ? ' · J' + curJornada(t) + '/' + (t.jornadas || '') : '') + '</span>' : '';
   var sd = X.SD[t.sedeId], np = (X.PT[t.id] || []).length, ms = X.MT[t.id] || [], fin = ms.filter(function (m) { return m.estado === 'fin'; }).length;
-  return '<div class="card tap glow' + ((t.fotos || []).length ? ' hascov' : '') + '" data-a="go" data-v="torneo" data-id="' + t.id + '">' + ((t.fotos || []).length ? '<div class="tcov"><img src="' + h(t.fotos[0]) + '" alt="">' + (t.fotos.length > 1 ? '<span>' + t.fotos.length + ' fotos</span>' : '') + '</div>' : '') + '<div class="row"><div class="ini" style="width:50px;height:50px">' + (sd && sd.logo ? img(sd.logo) : ICON.trophy.replace('<svg', '<svg width="24"')) + '</div><div class="grow"><div class="b ell" style="font-size:16px">' + h(t.nombre) + '</div><div class="sm mut ell">' + h(sd ? sd.nombre : '') + ' · ' + fdate(t.fecha) + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + lg + (t.cats || []).map(function (c) { return '<span class="bdg">' + h(c) + '</span>'; }).join('') + '</div></div><div style="text-align:right"><div class="elo">' + np + '</div><div class="xs mut">parejas</div>' + (ms.length ? '<div class="xs mut" style="margin-top:4px">' + fin + '/' + ms.filter(function (m) { return m.estado !== 'bye'; }).length + '</div>' : '') + '</div></div></div>';
+  return '<div class="card tap glow' + ((t.fotos || []).length ? ' hascov' : '') + '" data-a="go" data-v="torneo" data-id="' + t.id + '">' + ((t.fotos || []).length ? '<div class="tcov"><img src="' + h(t.fotos[0]) + '" alt="">' + (t.fotos.length > 1 ? '<span>' + t.fotos.length + ' fotos</span>' : '') + '</div>' : '') + '<div class="row"><div class="ini" style="width:50px;height:50px">' + (sd && sd.logo ? img(sd.logo) : ICON.trophy.replace('<svg', '<svg width="24"')) + '</div><div class="grow"><div class="b ell" style="font-size:16px">' + h(t.nombre) + '</div><div class="sm mut ell">' + h(sd ? sd.nombre : '') + ' · ' + fRange(t) + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + lg + (t.cats || []).map(function (c) { return '<span class="bdg">' + h(c) + '</span>'; }).join('') + '</div></div><div style="text-align:right"><div class="elo">' + np + '</div><div class="xs mut">parejas</div>' + (ms.length ? '<div class="xs mut" style="margin-top:4px">' + fin + '/' + ms.filter(function (m) { return m.estado !== 'bye'; }).length + '</div>' : '') + '</div></div></div>';
 }
 function retaCard(r) {
   var sd = X.SD[r.sedeId], n = r.modo === 'par' ? (r.parejas || []).length * 2 : (r.jugadores || []).length;
@@ -3828,7 +3828,7 @@ VIEWS.torneoForm = function (rt) {
     (!rt.id ? '<div class="fld"><label>Tipo</label><div class="seg"><button class="' + (!L ? 'on' : '') + '" data-a="tfSet" data-k="tipo" data-v="torneo">Torneo</button><button class="' + (L ? 'on' : '') + '" data-a="tfSet" data-k="tipo" data-v="liga">Liga</button></div><div class="xs mut" style="margin-top:4px">' + (L ? 'Liga: las parejas de cada categoría se enfrentan por jornadas, con tabla general y liguilla final opcional.' : 'Torneo: fase de grupos y eliminatoria en uno o varios días.') + '</div></div>' : '') +
     '<div class="fld"><label>Nombre ' + (L ? 'de la liga' : 'del torneo') + '</label><input class="inp" data-tf="nombre" value="' + h(TF.nombre) + '" placeholder="' + (L ? 'Ej. Liga Diamante Invierno 2026' : 'Ej. Torneo Diamante Navideño') + '"></div>' +
     '<div class="fld"><label>Sede</label><select class="inp" data-tf="sedeId"><option value="">— Selecciona —</option>' + S.d.sedes.map(function (s) { return '<option value="' + s.id + '"' + (s.id === TF.sedeId ? ' selected' : '') + '>' + h(s.nombre) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="grid2"><div class="fld"><label>' + (L ? 'Fecha jornada 1' : 'Fecha') + '</label><input class="inp" type="date" data-tf="fecha" value="' + h(TF.fecha) + '"></div><div class="fld"><label>Hora de inicio</label><input class="inp" type="time" data-tf="hora" value="' + h(TF.hora) + '"></div></div>' +
+    '<div class="grid2"><div class="fld"><label>' + (L ? 'Fecha jornada 1' : 'Fecha de inicio') + '</label><input class="inp" type="date" data-tf="fecha" value="' + h(TF.fecha) + '"></div><div class="fld"><label>Hora de inicio</label><input class="inp" type="time" data-tf="hora" value="' + h(TF.hora) + '"></div></div>' + (L ? '' : '<div class="fld"><label>Fecha en que termina (si dura varios días)</label><input class="inp" type="date" data-tf="fechaFin" value="' + h(TF.fechaFin || '') + '"><div class="xs dim" style="margin-top:4px">Déjalo vacío si es de un solo día.</div></div>') + '' +
     '<div class="fld"><label>Canchas a usar</label><input class="inp" type="number" min="1" data-tf="canchas" value="' + h(TF.canchas) + '"></div>' +
     (L ? '<div class="grid3"><div class="fld"><label>Jornadas</label><input class="inp" type="number" min="1" data-tf="jornadas" value="' + h(TF.jornadas) + '"></div><div class="fld"><label>Cada (días)</label><input class="inp" type="number" min="1" data-tf="cada" value="' + h(TF.cada) + '"></div><div class="fld"><label>Parejas máx.</label><input class="inp" type="number" min="0" data-tf="cupo" value="' + h(TF.cupo || 0) + '"></div></div><div class="xs dim" style="margin:-6px 0 12px">Parejas máx. es por categoría (0 = sin límite). Si hay más jornadas que rivales, se juega ida y vuelta.</div>' + tfDiasHTML(TF) : '') +
     '<div class="sm b" style="margin:4px 0 8px;color:var(--neon)">' + (L ? 'Reglas de la liga' : 'Reglas de fase de grupos') + '</div>' + fmtFieldsHTML(TF, 'tf') + poFieldsHTML(L) +
@@ -3849,7 +3849,7 @@ VIEWS.torneo = function (rt) {
   var t = X.T[rt.id]; if (!t) return empty('trophy', 'El torneo no existe.');
   var sd = X.SD[t.sedeId], sub = S.filt['t' + t.id] || 'parejas', can = canT(t);
   var cats = t.cats || []; var cat = S.cat[t.id] && cats.indexOf(S.cat[t.id]) >= 0 ? S.cat[t.id] : cats[0];
-  var html = galHTML(t.fotos) + '<div class="tban"><div class="row"><div class="lg">' + (sd && sd.logo ? img(sd.logo) : ICON.trophy.replace('<svg', '<svg width="28"')) + '</div><div class="grow"><h1>' + h(t.nombre) + '</h1><div class="sm mut">' + h(sd ? sd.nombre : '') + ' · ' + fdate(t.fecha) + ' · ' + h(t.hora || '') + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + (isLiga(t) ? '<span class="bdg y">LIGA · ' + (t.jornadas || 0) + ' jornadas · cada ' + (t.cada || 7) + ' días</span>' : '') + '<span class="bdg y">' + (t.canchas || 0) + ' canchas</span><span class="bdg v" style="height:auto;white-space:normal;line-height:1.35;padding:3px 8px">' + h(fmtTxtT(t)) + '</span><span class="bdg ' + (t.estado === 'fin' ? 'g' : '') + '">' + ({ insc: 'Inscripciones', juego: 'En juego', fin: 'Terminado' }[t.estado] || '') + '</span></div></div></div>' +
+  var html = galHTML(t.fotos) + '<div class="tban"><div class="row"><div class="lg">' + (sd && sd.logo ? img(sd.logo) : ICON.trophy.replace('<svg', '<svg width="28"')) + '</div><div class="grow"><h1>' + h(t.nombre) + '</h1><div class="sm mut">' + h(sd ? sd.nombre : '') + ' · ' + fRange(t) + ' · ' + h(t.hora || '') + '</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">' + (isLiga(t) ? '<span class="bdg y">LIGA · ' + (t.jornadas || 0) + ' jornadas · cada ' + (t.cada || 7) + ' días</span>' : '') + '<span class="bdg y">' + (t.canchas || 0) + ' canchas</span><span class="bdg v" style="height:auto;white-space:normal;line-height:1.35;padding:3px 8px">' + h(fmtTxtT(t)) + '</span><span class="bdg ' + (t.estado === 'fin' ? 'g' : '') + '">' + ({ insc: 'Inscripciones', juego: 'En juego', fin: 'Terminado' }[t.estado] || '') + '</span></div></div></div>' +
     '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm pri" data-a="tvOpen" data-id="' + t.id + '">' + ICON.tv + 'Pantalla TV</button><button class="btn sm" data-a="rulesView" data-id="' + t.id + '">📜 Reglas</button><button class="btn sm" data-a="imgMenu" data-id="' + t.id + '">🖼 Imagen</button>' + (can ? '<button class="btn sm" data-a="go" data-v="torneoForm" data-id="' + t.id + '">' + ICON.edit + 'Editar</button>' : '') + (ownT(t) ? '<button class="btn sm" data-a="staffEdit" data-id="' + t.id + '">👥 Asistentes' + ((t.staff || []).length ? ' (' + t.staff.length + ')' : '') + '</button>' : '') + '</div>' + (can && !ownT(t) ? '<div class="xs" style="color:var(--gold);margin-top:8px">Eres asistente de ' + (isLiga(t) ? 'esta liga' : 'este torneo') + '</div>' : '') + '</div>';
   var tsp = torneoSponsors(t).filter(function (p) { return !p.casa; });
   if (tsp.length) html += '<div class="chips" style="margin-top:10px">' + tsp.map(function (p) { return '<button class="chip" style="color:var(--ice);height:40px" data-a="sponsor" data-id="' + p.id + '"><span style="width:26px;height:26px;display:inline-block;border-radius:7px;overflow:hidden">' + spLogo(p, 'ini" style="width:26px;height:26px;border-radius:7px') + '</span>' + h(p.nombre) + '</button>'; }).join('') + '</div>';
@@ -4057,7 +4057,7 @@ VIEWS.ranking = function () {
     if (!ts.length) return html + empty('trophy', 'Aún no hay torneos ni ligas.');
     var tid = S.filt.rkt && X.T[S.filt.rkt] ? S.filt.rkt : ts[0].id, t = X.T[tid];
     html += pickChips('rkt', ts.map(function (x) { return [x.id, (isLiga(x) ? 'Liga · ' : '') + h(x.nombre)]; }), tid);
-    html += '<div class="row" style="margin-bottom:10px"><div class="grow sm mut">' + fdate(t.fecha) + (X.SD[t.sedeId] ? ' · ' + h(X.SD[t.sedeId].nombre) : '') + '</div><button class="btn sm" data-a="go" data-v="torneo" data-id="' + t.id + '">Abrir</button></div>';
+    html += '<div class="row" style="margin-bottom:10px"><div class="grow sm mut">' + fRange(t) + (X.SD[t.sedeId] ? ' · ' + h(X.SD[t.sedeId].nombre) : '') + '</div><button class="btn sm" data-a="go" data-v="torneo" data-id="' + t.id + '">Abrir</button></div>';
     return html + TSUB.ranking(t);
   }
   var rs = S.d.retas.slice().sort(function (a, b) { return (b.fecha + b.hora).localeCompare(a.fecha + a.hora); }).filter(function (r) { return +r.ronda > 0; });
@@ -4208,7 +4208,7 @@ VIEWS.tvPick = function () {
   var ts = S.d.torneos.slice().sort(function (a, b) { return String(b.fecha).localeCompare(a.fecha); });
   return '<h1>Pantalla TV</h1><div class="sm mut" style="margin:6px 0 12px">Abre esta pantalla en una laptop conectada a la tele. Rota automáticamente entre canchas, grupos, cuadro y ranking, y se actualiza sola.</div>' +
     '<div class="card tap glow" data-a="tvOpen" data-id="__rank"><div class="row">' + ICON.rank.replace('<svg', '<svg width="26" style="color:var(--neon)"') + '<div class="grow b">Ranking Diamante general</div></div></div>' +
-    ts.map(function (t) { return '<div class="card tap" data-a="tvOpen" data-id="' + t.id + '"><div class="row">' + ICON.tv.replace('<svg', '<svg width="26" style="color:var(--neon)"') + '<div class="grow"><div class="b">' + h(t.nombre) + '</div><div class="xs mut">' + fdate(t.fecha) + '</div></div></div></div>'; }).join('');
+    ts.map(function (t) { return '<div class="card tap" data-a="tvOpen" data-id="' + t.id + '"><div class="row">' + ICON.tv.replace('<svg', '<svg width="26" style="color:var(--neon)"') + '<div class="grow"><div class="b">' + h(t.nombre) + '</div><div class="xs mut">' + fRange(t) + '</div></div></div></div>'; }).join('');
 };
 
 // =================== AVISOS POR WHATSAPP ===================
@@ -4644,7 +4644,7 @@ function groupTableBlock(t, cat, g, cs) {
   return { title: g === 'Liga' ? 'Tabla general' : 'Grupo ' + g, cols: ['#', 'Pareja', 'PJ', 'PG', '+/-'], rows: tb.rows.map(function (r, i) { var st = cs.status[r.p.id]; return { q: st === 'q', out: st === 'out', v: [String(i + 1), imgPairsName(r.p), String(r.pj), String(r.pg), (r.gf - r.gc > 0 ? '+' : '') + (r.gf - r.gc)] }; }) };
 }
 function imgTorneoSpecs(t, kind, cat, n) {
-  var sd = X.SD[t.sedeId], base = { cover: (t.fotos || [])[0] || (sd && (sd.fotos || [])[0]) || '', title: t.nombre, sub: (sd ? sd.nombre + ' · ' : '') + fdate(t.fecha) + (cat ? ' · ' + cat : ''), sponsors: torneoSponsors(t), file: (isLiga(t) ? 'liga' : 'torneo') + '-' + kind };
+  var sd = X.SD[t.sedeId], base = { cover: (t.fotos || [])[0] || (sd && (sd.fotos || [])[0]) || '', title: t.nombre, sub: (sd ? sd.nombre + ' · ' : '') + fRange(t) + (cat ? ' · ' + cat : ''), sponsors: torneoSponsors(t), file: (isLiga(t) ? 'liga' : 'torneo') + '-' + kind };
   var cs = cat ? catStatus(t, cat) : null;
   if (kind === 'grupos') {
     var tabs = cs.gs.map(function (g) { return groupTableBlock(t, cat, g, cs); });
@@ -4685,7 +4685,7 @@ function imgTorneoSpecs(t, kind, cat, n) {
   }
   // ranking del torneo
   var rows = torneoRanking(t).sort(function (a, b) { return X.elo[b.id] - X.elo[a.id]; }).slice(0, 20);
-  return Object.assign(base, { sub: (sd ? sd.nombre + ' · ' : '') + fdate(t.fecha), kicker: isLiga(t) ? 'Ranking de la liga' : 'Ranking del torneo', pages: [[{ type: 'table', title: 'Top ' + rows.length + ' · ELO', cols: ['#', 'Jugador', 'G/PJ', 'ELO'], medals: true, hiLast: true, cw: 110, rows: rows.map(function (x, i) { return { q: i < 3, v: [String(i + 1), pName(x.id, true), x.pg + '/' + x.pj, String(X.elo[x.id])] }; }) }]] });
+  return Object.assign(base, { sub: (sd ? sd.nombre + ' · ' : '') + fRange(t), kicker: isLiga(t) ? 'Ranking de la liga' : 'Ranking del torneo', pages: [[{ type: 'table', title: 'Top ' + rows.length + ' · ELO', cols: ['#', 'Jugador', 'G/PJ', 'ELO'], medals: true, hiLast: true, cw: 110, rows: rows.map(function (x, i) { return { q: i < 3, v: [String(i + 1), pName(x.id, true), x.pg + '/' + x.pj, String(X.elo[x.id])] }; }) }]] });
 }
 function imgRankingSpec() {
   var rows = X.rank.slice(0, 20);
@@ -4794,7 +4794,7 @@ function tvRender(anim) {
   var casa = S.d.patrocinadores.filter(function (p) { return p.casa; })[0];
   var logos = '<div class="el"><img src="' + h(X.cfg.logoCasa || (casa && casa.logo) || diamondDataUrl()) + '" style="height:3.6vw;width:3.6vw;object-fit:contain;border-radius:.6vw"></div>' + (elite || []).map(function (i) { var p = X.SP[i]; return p && !p.casa ? '<div class="el">' + spLogo(p) + '</div>' : ''; }).join('');
   var sd = t ? X.SD[t.sedeId] : null;
-  var head = '<div class="tvh">' + logo() + '<div class="grow"><h1>' + h(t ? t.nombre : 'RANKING DIAMANTE') + '</h1><div style="color:var(--muted);font-size:1.1vw">' + h(t ? (sd ? sd.nombre + ' · ' : '') + fdate(t.fecha) : 'CompetiPadel · Tepic') + '</div></div><div class="row" style="gap:1vw">' + logos + '</div><div class="clk" id="tvclk">' + clock() + '</div></div>';
+  var head = '<div class="tvh">' + logo() + '<div class="grow"><h1>' + h(t ? t.nombre : 'RANKING DIAMANTE') + '</h1><div style="color:var(--muted);font-size:1.1vw">' + h(t ? (sd ? sd.nombre + ' · ' : '') + fRange(t) : 'CompetiPadel · Tepic') + '</div></div><div class="row" style="gap:1vw">' + logos + '</div><div class="clk" id="tvclk">' + clock() + '</div></div>';
   var body = '<div class="tvs">' + tvSlide(t, cur) + '</div>';
   var dots = '<div class="tvdots">' + sl.map(function (_, i) { return '<i class="' + (i === S.tv.i % sl.length ? 'on' : '') + '"></i>'; }).join('') + '</div>';
   $('#tv').innerHTML = FS('<button class="btn sm tvx" data-a="tvClose">Salir ✕</button>' + head + '<div class="tvb">' + body + dots + '</div><div id="tvtick">' + tickerHTML(t && (t.patros || []).length ? torneoSponsors(t) : null) + '</div>');
@@ -4925,6 +4925,7 @@ A.tfSave = function () {
   if (!TF.nombre.trim()) return toast('Ponle nombre al torneo', true);
   if (!TF.cats.length) return toast('Elige al menos una categoría', true);
   var o = JSON.parse(JSON.stringify(TF)); delete o._for; delete o._durTouched; o.canchas = Math.max(1, +o.canchas || 1); o.dur = +o.dur || 40; o.desc = Math.max(0, +o.desc || 0); o.tipo = o.tipo || 'torneo'; o.fotos = o.fotos || [];
+  if (o.tipo === 'liga' || !o.fechaFin || o.fechaFin <= o.fecha) o.fechaFin = '';
   if (o.tipo === 'liga') { o.jornadas = Math.max(1, +o.jornadas || 1); o.cada = Math.max(1, +o.cada || 7); o.cupo = Math.max(0, +o.cupo || 0); o.dias = (o.dias || []).map(Number); o.diasModo = o.diasModo === 'una' ? 'una' : 'rep'; }
   save('torneos', [o], o.tipo === 'liga' ? 'Liga guardada' : 'Torneo guardado').then(function (it) { TF = null; go('torneo', { id: it[0].id }, true); }).catch(function () {});
 };
@@ -6401,6 +6402,7 @@ A.tfDM = function (el) { TF.diasModo = el.dataset.v; [].forEach.call(el.parentNo
 var PTD = { dd: [], wd: [], extra: [] };
 function torneoDates(t) {
   var o = {}; if (t.fecha) o[t.fecha] = 1;
+  if (t.fecha && t.fechaFin && t.fechaFin > t.fecha) { var x = t.fecha, g = 0; while (x <= t.fechaFin && g++ < 60) { o[x] = 1; x = addDays(x, 1); } }
   (X.MT[t.id] || []).forEach(function (m) { if (m.fecha) o[m.fecha] = 1; });
   PTD.dd.concat(PTD.extra).forEach(function (f) { o[f] = 1; });
   return Object.keys(o).sort();
@@ -6424,6 +6426,13 @@ A.ptAddF = function (el) {
   if (PTD.dd.indexOf(f) < 0) PTD.dd.push(f); if (PTD.extra.indexOf(f) < 0) PTD.extra.push(f);
   var btn = $('[data-a=ptSave]:not([data-clr])'); ptDaysRedraw(X.P[btn.dataset.id]);
 };
+
+// =================== FECHA DE INICIO Y FIN DEL TORNEO ===================
+function fRange(t) {
+  if (!t || !t.fecha) return '';
+  if (isLiga(t) || !t.fechaFin || t.fechaFin <= t.fecha) return fdate(t.fecha);
+  return fdate(t.fecha) + ' al ' + fdate(t.fechaFin);
+}
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
