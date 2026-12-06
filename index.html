@@ -3961,6 +3961,7 @@ TSUB.cuadro = function (t, cat, can) {
   var R = {}; em.forEach(function (m) { (R[m.ronda] = R[m.ronda] || []).push(m); });
   html += shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="cuadro"', 'Imagen ' + (isLiga(t) ? 'de la liguilla' : 'del cuadro'));
   html += bracketHTML(R);
+  if (can && em.length) html += elimSchedHTML(t, cat);
   return html;
 };
 function bracketHTML(R) {
@@ -4682,7 +4683,7 @@ function imgTorneoSpecs(t, kind, cat, n, filt) {
   }
   if (kind === 'calendario') {
     var CR = calRows(t, filt || 'pend');
-    var pages = calPages(CR, IGMODE ? 13 : 22, IGMODE);
+    var pages = calPages(CR, IGMODE ? ((base.sponsors || []).length ? 14 : 16) : 22, IGMODE);
     if (!pages.length) pages = [[{ type: 'kv', items: [['Partidos', 'Sin partidos'], ['Torneo', fRange(t)]] }]];
     var tot = CR.n, pend = CR.pend;
     return Object.assign(base, { sub: (sd ? sd.nombre + ' · ' : '') + fRange(t), kicker: 'Calendario · ' + tot + ' partidos' + (filt === 'all' ? ' · ' + pend + ' por jugar' : filt === 'fin' ? ' jugados' : ' por jugar'), pages: pages, file: 'torneo-calendario' + (IGMODE ? '-instagram' : ''), ig: IGMODE, igOk: true });
@@ -4871,7 +4872,7 @@ function scoreModal(id) {
   if (m.estado === 'bye') return;
   var t = m.torneoId ? X.T[m.torneoId] : null, r = m.retaId ? X.R[m.retaId] : null;
   var can = t ? canT(t) : canR(r);
-  if (m.torneoId && (!m.pa || !m.pb)) { toast('Este partido aún espera rival.'); return; }
+  if (m.torneoId && (!m.pa || !m.pb)) { if (can && m.fase !== 'liga') return mEditOpen(m.id); toast('Este partido aún espera rival.'); return; }
   if (!can) { if (m.estado !== 'fin') toast('Solo el organizador captura resultados.'); return; }
   if (r && r.estado === 'fin' && !isOrg()) return;
   var F = t ? phaseFmt(t, m) : fmtOf(r);
@@ -4884,7 +4885,7 @@ function scoreModal(id) {
     (t ? '<div class="grid2" style="margin-top:14px">' + (m.fase === 'liga' ? '<div class="fld"><label>Fecha</label><input class="inp" type="date" id="scF" value="' + h(m.fecha || '') + '"></div>' : '') + '<div class="fld"><label>Hora</label><input class="inp" type="time" id="scH" value="' + h(m.hora || '') + '"></div></div>' : '') +
     (t ? '<div class="fld"><label>Cancha</label><select class="inp" id="scC">' + Array.from({ length: C }, function (_, i) { return '<option value="' + (i + 1) + '"' + (+SC.cancha === i + 1 ? ' selected' : '') + '>Cancha ' + (i + 1) + '</option>'; }).join('') + '</select></div>' : '') +
     '<button class="btn blk" style="margin-top:12px;background:rgba(37,211,102,.12);border-color:rgba(37,211,102,.45)" data-a="waMatch" data-id="' + m.id + '">Avisar por WhatsApp</button>' +
-    (t && m.fase !== 'liga' && m.pa && m.pb && canT(t) ? '<button class="btn blk" style="margin-top:8px" data-a="mEdit" data-id="' + m.id + '">🕒 Cambiar día, hora o cancha · ⇄ Intercambiar</button>' : '') +
+    (t && m.fase !== 'liga' && canT(t) ? '<button class="btn blk" style="margin-top:8px" data-a="mEdit" data-id="' + m.id + '">🕒 Cambiar día, hora o cancha · ⇄ Intercambiar</button>' : '') +
     (t && m.fase === 'liga' && m.estado !== 'fin' ? '<button class="btn blk" style="margin-top:8px;background:rgba(0,229,255,.08);border-color:rgba(0,229,255,.4)" data-a="adelAsk" data-id="' + m.id + '">⏩ ' + (m.adel ? 'Partido adelantado · cambiar' : 'Adelantar este partido') + '</button>' : '') +
     (t && m.fase === 'liga' && m.estado !== 'fin' ? '<button class="btn blk" style="margin-top:8px;background:rgba(255,209,102,.1);border-color:rgba(255,209,102,.45)" data-a="reproAsk" data-id="' + m.id + '">⏸ No se jugó · pendiente / reprogramar</button>' : '') +
     '<div class="acts">' + (m.estado === 'fin' ? '<button class="btn bad" data-a="scClear">Borrar</button>' : '<button class="btn ghost" data-a="close">Cancelar</button>') + '<button class="btn pri" data-a="scSave">Guardar</button></div>');
@@ -6805,7 +6806,7 @@ var ME = null;
 function meConflicts(t, m, f, hh, c, skipId) {
   var dur = +t.dur || 40, s0 = hm2m(hh), e0 = s0 + dur, ppl = mPlayers(m), occ = [], pl = [];
   (X.MT[t.id] || []).forEach(function (x) {
-    if (x.id === m.id || x.id === skipId || !x.hora || x.estado === 'bye' || !x.pa || !x.pb) return;
+    if (x.id === m.id || x.id === skipId || !x.hora || x.estado === 'bye') return;
     if ((x.fecha || t.fecha) !== f) return;
     var a = hm2m(x.hora); if (!(a < e0 && s0 < a + dur)) return;
     if (+x.cancha === +c) occ.push(x);
@@ -6813,7 +6814,10 @@ function meConflicts(t, m, f, hh, c, skipId) {
   });
   return { occ: occ, pl: pl };
 }
-function meLine(t, x) { return h(fdate(x.fecha || t.fecha)) + ' ' + h(x.hora || '') + ' · C' + (x.cancha || '–') + ' · ' + h(sbPair(X.P[x.pa])) + ' vs ' + h(sbPair(X.P[x.pb])) + ((t.cats || []).length > 1 ? ' (' + h(x.cat) + ')' : ''); }
+function mSide(id) { return id && X.P[id] ? sbPair(X.P[id]) : 'Por definir'; }
+function mVs(x) { return (x.fase === 'elim' ? (x.label || 'Elim.') + ': ' : '') + mSide(x.pa) + ' vs ' + mSide(x.pb); }
+function meLine(t, x) { return h(fdate(x.fecha || t.fecha)) + ' ' + h(x.hora || '') + ' · C' + (x.cancha || '–') + ' · ' + h(mVs(x)) + ((t.cats || []).length > 1 ? ' (' + h(x.cat) + ')' : ''); }
+function mEditOpen(id) { A.mEdit({ dataset: { id: id } }); }
 A.mEdit = function (el) {
   var m = X.M[el.dataset.id], t = X.T[m.torneoId];
   ME = { id: m.id, f: m.fecha || t.fecha, h: m.hora || '', c: +m.cancha || 1 };
@@ -6824,9 +6828,9 @@ function meDraw() {
   if (ME.f && days.indexOf(ME.f) < 0) days.push(ME.f); days.sort();
   var cf = ME.h ? meConflicts(t, m, ME.f, ME.h, ME.c) : { occ: [], pl: [] };
   var w = ME.h ? pairTimeIssue(Object.assign({}, m, { fecha: ME.f }), ME.h) : '';
-  var others = (X.MT[t.id] || []).filter(function (x) { return x.id !== m.id && x.pa && x.pb && x.hora && x.estado !== 'fin' && x.estado !== 'bye'; })
+  var others = (X.MT[t.id] || []).filter(function (x) { return x.id !== m.id && x.hora && x.estado !== 'fin' && x.estado !== 'bye'; })
     .sort(function (a, b) { return ((a.fecha || t.fecha) + a.hora + String(100 + (+a.cancha || 0))).localeCompare((b.fecha || t.fecha) + b.hora + String(100 + (+b.cancha || 0))); });
-  var html = '<h3>Cambiar horario del partido</h3><div class="sm b">' + pairName(X.P[m.pa]) + '</div><div class="xs mut">vs</div><div class="sm b">' + pairName(X.P[m.pb]) + '</div>' +
+  var html = '<h3>Cambiar horario del partido</h3>' + (m.fase === 'elim' ? '<div class="xs b" style="color:var(--gold);margin:-6px 0 4px">' + h(m.label || 'Eliminatoria') + ((t.cats || []).length > 1 ? ' · ' + h(m.cat) : '') + '</div>' : '') + '<div class="sm b">' + (m.pa && X.P[m.pa] ? pairName(X.P[m.pa]) : 'Por definir') + '</div><div class="xs mut">vs</div><div class="sm b">' + (m.pb && X.P[m.pb] ? pairName(X.P[m.pb]) : 'Por definir') + '</div>' +
     '<div class="xs mut" style="margin:6px 0 12px">Ahora: ' + (m.hora ? h(fdate(m.fecha || t.fecha)) + ' ' + h(m.hora) + ' · Cancha ' + (m.cancha || '–') : 'sin horario') + '</div>' +
     '<div class="fld"><label>Día</label><select class="inp" id="meF">' + days.map(function (d) { return '<option value="' + d + '"' + (d === ME.f ? ' selected' : '') + '>' + h(fdate(d)) + '</option>'; }).join('') + '<option value="otra">Otra fecha…</option></select>' + (ME.otra ? '<input class="inp" type="date" id="meF2" value="' + h(ME.f) + '" style="margin-top:8px">' : '') + '</div>' +
     '<div class="grid2"><div class="fld"><label>Hora</label><input class="inp" type="time" id="meH" value="' + h(ME.h) + '"></div><div class="fld"><label>Cancha</label><select class="inp" id="meC">' + Array.from({ length: C }, function (_, k) { return '<option value="' + (k + 1) + '"' + (ME.c === k + 1 ? ' selected' : '') + '>Cancha ' + (k + 1) + '</option>'; }).join('') + '</select></div></div>';
@@ -6837,7 +6841,7 @@ function meDraw() {
     if (!cf.occ.length && !cf.pl.length && !w) html += '<div class="xs" style="color:var(--ok);margin:0 0 8px">✓ Cancha libre y les queda el horario</div>';
   }
   html += '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button><button class="btn pri" data-a="meSave">' + (cf.occ.length || cf.pl.length ? 'Guardar de todos modos' : 'Guardar') + '</button></div>' +
-    '<div class="card" style="padding:10px 12px;margin-top:14px"><div class="xs b" style="margin-bottom:6px">⇄ O intercambia su horario con otro partido</div><select class="inp" id="meO"><option value="">Elige el partido…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + h(fdate(x.fecha || t.fecha)) + ' ' + h(x.hora) + ' C' + x.cancha + ' · ' + h(sbPair(X.P[x.pa])) + ' vs ' + h(sbPair(X.P[x.pb])) + '</option>'; }).join('') + '</select><button class="btn sm blk" style="margin-top:8px" data-a="meSwap">⇄ Intercambiar</button></div>';
+    '<div class="card" style="padding:10px 12px;margin-top:14px"><div class="xs b" style="margin-bottom:6px">⇄ O intercambia su horario con otro partido</div><select class="inp" id="meO"><option value="">Elige el partido…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + h(fdate(x.fecha || t.fecha)) + ' ' + h(x.hora) + ' C' + x.cancha + ' · ' + h(mVs(x)) + '</option>'; }).join('') + '</select><button class="btn sm blk" style="margin-top:8px" data-a="meSwap">⇄ Intercambiar</button></div>';
   modal(html);
   var rd = function () { var fv = $('#meF').value; if (fv === 'otra') { ME.otra = 1; } else { ME.otra = 0; ME.f = fv; } if ($('#meF2') && ME.otra) ME.f = $('#meF2').value || ME.f; ME.h = $('#meH').value; ME.c = +$('#meC').value; meDraw(); };
   $('#meF').onchange = rd; $('#meH').onchange = rd; $('#meC').onchange = rd; if ($('#meF2')) $('#meF2').onchange = rd;
@@ -6857,13 +6861,25 @@ A.meSwap = function (el) {
   var ca = Object.assign({}, a, { fecha: b.fecha || t.fecha, hora: b.hora, cancha: b.cancha, turno: b.turno });
   var cb = Object.assign({}, b, { fecha: a.fecha || t.fecha, hora: a.hora, cancha: a.cancha, turno: a.turno });
   ca.conf = !!pairTimeIssue(ca, ca.hora); cb.conf = !!pairTimeIssue(cb, cb.hora);
-  var warn = [ca.conf ? sbPair(X.P[a.pa]) + ' vs ' + sbPair(X.P[a.pb]) : '', cb.conf ? sbPair(X.P[b.pa]) + ' vs ' + sbPair(X.P[b.pb]) : ''].filter(Boolean);
-  ask('¿Intercambiar horarios? ① ' + sbPair(X.P[a.pa]) + ' vs ' + sbPair(X.P[a.pb]) + ' pasa a ' + fdate(ca.fecha) + ' ' + ca.hora + ' C' + ca.cancha + '.  ② ' + sbPair(X.P[b.pa]) + ' vs ' + sbPair(X.P[b.pb]) + ' pasa a ' + fdate(cb.fecha) + ' ' + cb.hora + ' C' + cb.cancha + '.' + (warn.length ? '  ⚠ Queda fuera del horario de su pareja: ' + warn.join(' · ') : ''), 'Intercambiar').then(function (ok) {
+  var warn = [ca.conf ? mVs(a) : '', cb.conf ? mVs(b) : ''].filter(Boolean);
+  ask('¿Intercambiar horarios? ① ' + mVs(a) + ' pasa a ' + fdate(ca.fecha) + ' ' + ca.hora + ' C' + ca.cancha + '.  ② ' + mVs(b) + ' pasa a ' + fdate(cb.fecha) + ' ' + cb.hora + ' C' + cb.cancha + '.' + (warn.length ? '  ⚠ Queda fuera del horario de su pareja: ' + warn.join(' · ') : ''), 'Intercambiar').then(function (ok) {
     if (!ok) return;
     var upd = {}; upd[ca.id] = ca; upd[cb.id] = cb;
     sbCommit(t, upd).then(function () { ME = null; closeModal(); render(); }).catch(function (e) { toast(e.message, true); });
   });
 };
+
+// lista para acomodar a mano horarios de la eliminatoria
+function elimSchedHTML(t, cat) {
+  var em = matchesOf(t.id, cat, 'elim').filter(function (m) { return m.estado !== 'bye'; }).sort(function (a, b) { return (a.ronda || 0) - (b.ronda || 0) || ((a.fecha || t.fecha) + (a.hora || '99')).localeCompare((b.fecha || t.fecha) + (b.hora || '99')) || (a.idx || 0) - (b.idx || 0); });
+  if (!em.length) return '';
+  return '<div class="card" style="padding:12px 14px;margin-top:14px"><div class="sm b" style="margin-bottom:2px">🕒 Horarios de la eliminatoria</div><div class="xs mut" style="margin-bottom:10px">Toca un partido para ponerle día, hora y cancha, o intercambiarlo con otro. Funciona aunque todavía no estén definidas las parejas.</div>' +
+    em.map(function (m) {
+      var fin = m.estado === 'fin';
+      return '<div class="li" data-a="mEdit" data-id="' + m.id + '" style="cursor:pointer;padding:8px 6px;border-radius:10px' + (fin ? ';opacity:.55' : '') + '"><div class="grow" style="min-width:0"><div class="xs b" style="color:var(--gold)">' + h(m.label || 'Eliminatoria') + '</div><div class="sm ell">' + h(mSide(m.pa)) + ' <span class="dim">vs</span> ' + h(mSide(m.pb)) + '</div></div>' +
+        '<div style="text-align:right;flex:none;margin-left:8px">' + (m.hora ? '<div class="sm b" style="color:var(--gold)">' + h(m.hora) + ' · C' + (m.cancha || '–') + '</div><div class="xs mut">' + h(fdate(m.fecha || t.fecha)) + '</div>' : '<div class="xs" style="color:var(--bad)">Sin horario</div>') + '</div><span style="margin-left:8px">✏️</span></div>';
+    }).join('') + '</div>';
+}
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
