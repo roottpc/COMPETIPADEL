@@ -311,6 +311,8 @@ tr.out td.nm div{text-decoration:line-through;text-decoration-color:rgba(255,77,
 #pinov .pinbox{width:100%;max-width:360px;background:linear-gradient(180deg,#0c2149,#061430);border:1px solid rgba(0,229,255,.45);border-radius:22px;padding:22px 20px;text-align:center;box-shadow:0 0 40px rgba(0,229,255,.25)}
 #pinov .pin{text-align:center;font-size:28px;letter-spacing:.4em}
 .seg.wrap button{height:auto;min-height:44px;padding:8px 10px;white-space:normal;line-height:1.25;font-size:12.5px}
+
+.bm .bmh{font-size:11.5px;font-weight:700;color:var(--gold);padding:5px 10px 0;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style></head><body><script>//---------------------------------------------------------------------
 //
 // QR Code Generator for JavaScript
@@ -3381,7 +3383,7 @@ function schedule(t, ms, startTurno, P) {
   function win(m, f) { if (!m.torneoId) return { d: '', e: '', no: false }; if (m._wc[f]) return m._wc[f]; var d = '', e = '', no = false; [P[m.pa], P[m.pb]].forEach(function (p) { if (!p) return; var w = winFor(p, f); if (!w) { no = true; return; } if (w.d && w.d > d) d = w.d; if (w.h && (!e || w.h < e)) e = w.h; }); return (m._wc[f] = { d: d, e: e, no: no }); }
   var turno = startTurno || 1, guard = 0;
   while (q.length && guard++ < 10000) {
-    var sl = multi ? tSlotAt(SL, turno, slot) : { f: null, h: addMin(t.hora || '09:00', (turno - 1) * slot) };
+    var sl = multi ? tSlotAt(SL, turno, slot) : (function () { var tot = hm2m(t.hora || '09:00') + (turno - 1) * slot, dd = Math.floor(tot / 1440); return { f: dd && t.fecha ? addDays(t.fecha, dd) : null, h: addMin('00:00', tot % 1440) }; })();
     var busy = {}, used = 0, rest = [], hora = sl.h, fin = addMin(hora, dur), exh = multi && (turno > SL.list.length + 400 || sl.over);
     q.forEach(function (m) { m._w = win(m, sl.f || m.fecha || t.fecha); });
     // primero los que tienen hora límite más temprana, luego el orden normal
@@ -3393,7 +3395,7 @@ function schedule(t, ms, startTurno, P) {
       // en torneos de varios días: si ese día/hora no le queda, espera al siguiente horario
       if (multi && !exh && (no || late)) wait = true;
       if (exh) wait = false;
-      if (used < C && !clash && !wait) { ps.forEach(function (p) { busy[p] = 1; }); m.cancha = used + 1; m.turno = turno; m.hora = hora; if (multi) m.fecha = sl.f; m.conf = !!late || !!no || !!sl.over; used++; }
+      if (used < C && !clash && !wait) { ps.forEach(function (p) { busy[p] = 1; }); m.cancha = used + 1; m.turno = turno; m.hora = hora; if (multi || sl.f) m.fecha = sl.f || t.fecha; m.conf = !!late || !!no || !!sl.over; used++; }
       else rest.push(m);
     }
     q = rest; turno++;
@@ -3571,10 +3573,7 @@ function genBracket(t, cat) {
     if ((m.pa && !m.pb) || (!m.pa && m.pb)) { m.estado = 'bye'; var w = m.pa || m.pb; var nx = M[m.next ? m.next.id : '']; if (nx) nx[m.next.side === 'a' ? 'pa' : 'pb'] = w; }
   });
   ms.forEach(function (m) { delete m._ga; delete m._gb; });
-  var playable = ms.filter(function (m) { return m.pa && m.pb && m.estado === 'pend'; });
-  var C = Math.max(1, +t.canchas || 1), start = 0;
-  (X.MT[t.id] || []).forEach(function (m) { if (m.turno > start) start = m.turno; });
-  playable.forEach(function (m, i) { m.cancha = (i % C) + 1; m.turno = start + 1 + Math.floor(i / C); m.hora = addMin(t.hora || '09:00', (m.turno - 1) * (+t.dur || 40)); });
+  elimSched(t, cat, ms.filter(function (m) { return m.estado !== 'bye'; }), matchesOf(t.id, cat, 'elim'));
   var old = matchesOf(t.id, cat, 'elim').map(function (m) { return m.id; });
   var ch = old.length ? del('partidos', old) : Promise.resolve();
   return ch.then(function () { return save('partidos', ms, 'Cuadro de eliminatorias generado'); });
@@ -3971,7 +3970,8 @@ function bracketHTML(R) {
     html += '<div class="rd"><div class="rh">' + h(ms[0].label) + '</div>' + ms.map(function (m) {
       var fin = m.estado === 'fin', ga = +m.ga, gb = +m.gb, bye = m.estado === 'bye';
       var ca = fin ? (ga > gb ? 'w' : 'l') : bye && m.pa ? 'w' : '', cb = fin ? (gb > ga ? 'w' : 'l') : bye && m.pb ? 'w' : '';
-      return '<div class="bm" data-a="score" data-id="' + m.id + '">' + (m.cancha && !fin && m.pa && m.pb ? '<span class="cc">C' + m.cancha + '</span>' : '') + '<div class="bs ' + ca + '"><span class="n">' + (m.pa ? pairName(X.P[m.pa]) : '<span class="dim">' + (bye ? 'BYE' : '—') + '</span>') + '</span><span class="s">' + (fin ? scoreHTML(m, 'a') : '') + '</span></div><div class="bs ' + cb + '"><span class="n">' + (m.pb ? pairName(X.P[m.pb]) : '<span class="dim">' + (bye ? 'BYE' : '—') + '</span>') + '</span><span class="s">' + (fin ? scoreHTML(m, 'b') : '') + '</span></div></div>';
+      var tt = X.T[m.torneoId] || {};
+      return '<div class="bm" data-a="score" data-id="' + m.id + '">' + (!fin && !bye && (m.hora || m.cancha) ? '<div class="bmh">' + (m.fecha && tDaysOf(tt).length ? h(fdate(m.fecha)) + ' · ' : '') + (m.hora ? '🕒 ' + h(m.hora) : '') + (m.cancha ? ' · C' + m.cancha : '') + '</div>' : (!fin && !bye ? '<div class="bmh" style="color:var(--bad)">Sin horario</div>' : '')) + '<div class="bs ' + ca + '"><span class="n">' + (m.pa ? pairName(X.P[m.pa]) : '<span class="dim">' + (bye ? 'BYE' : '—') + '</span>') + '</span><span class="s">' + (fin ? scoreHTML(m, 'a') : '') + '</span></div><div class="bs ' + cb + '"><span class="n">' + (m.pb ? pairName(X.P[m.pb]) : '<span class="dim">' + (bye ? 'BYE' : '—') + '</span>') + '</span><span class="s">' + (fin ? scoreHTML(m, 'b') : '') + '</span></div></div>';
     }).join('') + '</div>';
   });
   var last = R[ks[ks.length - 1]], fm = last && last.length === 1 ? last[0] : null;
@@ -4696,7 +4696,8 @@ function imgTorneoSpecs(t, kind, cat, n, filt) {
   if (kind === 'cuadro') {
     var R = {}; matchesOf(t.id, cat, 'elim').forEach(function (m) { (R[m.ronda] = R[m.ronda] || []).push(m); });
     var ks = Object.keys(R).map(Number).sort(function (a, b) { return a - b; });
-    var rounds = ks.map(function (k) { return { name: R[k][0].label, list: R[k].filter(function (m) { return m.estado !== 'bye'; }).sort(function (a, b) { return a.pos - b.pos; }).map(imgMatch) }; }).filter(function (r) { return r.list.length; });
+    var md = tDaysOf(t).length > 0;
+    var rounds = ks.map(function (k) { return { name: R[k][0].label, list: R[k].filter(function (m) { return m.estado !== 'bye'; }).sort(function (a, b) { return a.pos - b.pos; }).map(function (m) { var x = imgMatchJ(t, m, md); if (!x.a || x.a === '—') x.a = 'Por definir'; if (!x.b || x.b === '—') x.b = 'Por definir'; return x; }) }; }).filter(function (r) { return r.list.length; });
     var pages = [], cur = [], cnt = 0;
     rounds.forEach(function (r) { if (cnt + r.list.length > 14 && cur.length) { pages.push(cur); cur = []; cnt = 0; } cur.push(r); cnt += r.list.length; });
     if (cur.length) pages.push(cur);
@@ -6698,12 +6699,14 @@ function tAllSlots(t) {
 }
 function tDaysAll(t) { var d = tDaysOf(t); return d.length ? d : [t.fecha]; }
 // busca el primer hueco libre (cancha sin partido encima y sin que ninguna de las 4 personas juegue a esa hora)
-function mvFind(t, m, busy, P) {
+function absMin(f, hh) { var q = String(f).split('-'); return Math.round(Date.UTC(+q[0], +q[1] - 1, +q[2]) / 60000) + hm2m(hh); }
+function mvFind(t, m, busy, P, minAbs) {
   var C = Math.max(1, +t.canchas || 1), dur = +t.dur || 40, td = today(), nh = nowHM();
   var ppl = mPlayers(m, P), slots = tAllSlots(t), best = null;
   for (var pass = 0; pass < 2 && !best; pass++) {
     for (var i = 0; i < slots.length && !best; i++) {
       var sl = slots[i]; if (sl.f < td || (sl.f === td && sl.h < nh)) continue;
+      if (minAbs && absMin(sl.f, sl.h) < minAbs) continue;
       var s0 = hm2m(sl.h), e0 = s0 + dur;
       if (pass === 0) { var ok = true; [P[m.pa], P[m.pb]].forEach(function (p) { var w = p && winFor(p, sl.f); if (p && (!w || (w.d && sl.h < w.d) || (w.h && addMin(sl.h, dur) > w.h))) ok = false; }); if (!ok) continue; }
       var pBusy = busy.some(function (b) { return b.f === sl.f && b.s < e0 && s0 < b.e && b.ppl.some(function (x) { return ppl.indexOf(x) >= 0; }); });
@@ -6873,13 +6876,51 @@ A.meSwap = function (el) {
 function elimSchedHTML(t, cat) {
   var em = matchesOf(t.id, cat, 'elim').filter(function (m) { return m.estado !== 'bye'; }).sort(function (a, b) { return (a.ronda || 0) - (b.ronda || 0) || ((a.fecha || t.fecha) + (a.hora || '99')).localeCompare((b.fecha || t.fecha) + (b.hora || '99')) || (a.idx || 0) - (b.idx || 0); });
   if (!em.length) return '';
-  return '<div class="card" style="padding:12px 14px;margin-top:14px"><div class="sm b" style="margin-bottom:2px">🕒 Horarios de la eliminatoria</div><div class="xs mut" style="margin-bottom:10px">Toca un partido para ponerle día, hora y cancha, o intercambiarlo con otro. Funciona aunque todavía no estén definidas las parejas.</div>' +
+  return '<div class="card" style="padding:12px 14px;margin-top:14px"><div class="sm b" style="margin-bottom:2px">🕒 Horarios de la eliminatoria</div><div class="xs mut" style="margin-bottom:10px">Toca un partido para ponerle día, hora y cancha, o intercambiarlo con otro. Funciona aunque todavía no estén definidas las parejas.</div><button class="btn sm blk" style="margin-bottom:10px" data-a="elimAuto" data-t="' + t.id + '" data-c="' + h(cat) + '">⚡ Poner horario a toda la eliminatoria (ronda por ronda)</button>' +
     em.map(function (m) {
       var fin = m.estado === 'fin';
       return '<div class="li" data-a="mEdit" data-id="' + m.id + '" style="cursor:pointer;padding:8px 6px;border-radius:10px' + (fin ? ';opacity:.55' : '') + '"><div class="grow" style="min-width:0"><div class="xs b" style="color:var(--gold)">' + h(m.label || 'Eliminatoria') + '</div><div class="sm ell">' + h(mSide(m.pa)) + ' <span class="dim">vs</span> ' + h(mSide(m.pb)) + '</div></div>' +
         '<div style="text-align:right;flex:none;margin-left:8px">' + (m.hora ? '<div class="sm b" style="color:var(--gold)">' + h(m.hora) + ' · C' + (m.cancha || '–') + '</div><div class="xs mut">' + h(fdate(m.fecha || t.fecha)) + '</div>' : '<div class="xs" style="color:var(--bad)">Sin horario</div>') + '</div><span style="margin-left:8px">✏️</span></div>';
     }).join('') + '</div>';
 }
+
+// =================== HORARIOS DE LA ELIMINATORIA (ronda por ronda, en huecos libres) ===================
+// ms: partidos de la eliminatoria a acomodar (se modifican). skipList: partidos que se van a reemplazar (no cuentan como ocupados)
+function elimSched(t, cat, ms, skipList) {
+  var dur = +t.dur || 40, skip = {};
+  (skipList || []).forEach(function (m) { skip[m.id] = 1; }); ms.forEach(function (m) { skip[m.id] = 1; });
+  var busy = mvBusy(t, skip);
+  // empieza después del último partido de grupos de esa categoría
+  var minAbs = 0;
+  matchesOf(t.id, cat, 'grupo').forEach(function (m) { if (m.hora) { var e = absMin(m.fecha || t.fecha, m.hora) + dur; if (e > minAbs) minAbs = e; } });
+  var R = {}; ms.forEach(function (m) { (R[m.ronda] = R[m.ronda] || []).push(m); });
+  Object.keys(R).map(Number).sort(function (a, b) { return a - b; }).forEach(function (r) {
+    var endR = minAbs;
+    R[r].sort(function (a, b) { return (a.pos || 0) - (b.pos || 0); }).forEach(function (m) {
+      if (m.estado === 'fin' && m.hora) { var e0 = absMin(m.fecha || t.fecha, m.hora) + dur; if (e0 > endR) endR = e0; return; }
+      var sl = mvFind(t, m, busy, X.P, minAbs);
+      if (!sl) { m.hora = ''; m.cancha = ''; m.fecha = ''; return; }
+      m.fecha = sl.f; m.hora = sl.h; m.cancha = sl.c;
+      var s0 = hm2m(sl.h); busy.push({ f: sl.f, s: s0, e: s0 + dur, c: sl.c, ppl: mPlayers(m) });
+      var e = absMin(sl.f, sl.h) + dur; if (e > endR) endR = e;
+    });
+    minAbs = endR;
+  });
+  return ms;
+}
+A.elimAuto = function (el) {
+  var t = X.T[el.dataset.t], cat = el.dataset.c;
+  var all = matchesOf(t.id, cat, 'elim').filter(function (m) { return m.estado !== 'bye'; });
+  var pend = all.filter(function (m) { return m.estado !== 'fin'; });
+  if (!pend.length) return toast('No hay partidos pendientes en la eliminatoria', true);
+  ask('Se ponen día, hora y cancha a los ' + pend.length + ' partidos pendientes de la eliminatoria de ' + cat + ', ronda por ronda (cada ronda después de la anterior), en canchas libres. Los partidos de grupos y de otras categorías no se mueven. ¿Continuar?', 'Acomodar').then(function (ok) {
+    if (!ok) return;
+    var cp = all.map(function (m) { return Object.assign({}, m); });
+    elimSched(t, cat, cp, []);
+    var upd = {}; cp.forEach(function (m) { if (m.estado !== 'fin') upd[m.id] = m; });
+    sbCommit(t, upd).then(function () { render(); }).catch(function (e) { toast(e.message, true); });
+  });
+};
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
