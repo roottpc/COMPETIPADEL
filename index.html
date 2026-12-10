@@ -3696,7 +3696,7 @@ VIEWS.inicio = function () {
     var st = X.st[me.id] || { pj: 0, pg: 0 };
     html += '<div class="hero"><div class="row"><div class="grow"><div class="sm mut">Hola, ' + h(me.alias || shortName(me.nombre)) + '</div><div class="row" style="margin-top:6px;gap:14px"><div><div class="big">' + (X.elo[me.id] || '—') + '</div><div class="xs mut" style="letter-spacing:.2em">ELO</div></div><div><div class="big" style="font-size:28px">#' + (X.pos[me.id] || '—') + '</div><div class="xs mut" style="letter-spacing:.2em">RANKING</div></div></div></div><div class="col" style="align-items:flex-end;gap:6px"><span class="bdg">' + h(me.fuerza || '') + '</span><span class="sm mut">' + st.pg + 'G · ' + (st.pj - st.pg) + 'P</span></div></div></div>';
   }
-  html = installBanner() + html + claimCardHTML();
+  html = installBanner() + html + claimCardHTML() + findMeBtnHTML();
   var nx = myNext();
   if (nx.length) html += sec('Mis próximos partidos') + nx.slice(0, 3).map(function (m) { var c = mCtx(m); return '<div class="xs mut" style="margin:8px 2px 4px">' + h(c.nombre) + ' · ' + fdate(c.fecha) + (c.sede ? ' · ' + h(c.sede) : '') + '</div>' + matchCard(m); }).join('');
   html += '<div class="qa"><button data-a="go" data-v="retaForm">' + ICON.bolt + 'Nueva reta</button><button data-a="tab" data-t="torneos">' + ICON.trophy + 'Torneos</button><button data-a="tab" data-t="ranking">' + ICON.rank + 'Ranking</button><button data-a="go" data-v="sedes">' + ICON.court + 'Sedes</button></div>';
@@ -3871,6 +3871,7 @@ TSUB.parejas = function (t, cat, can) {
   var q = (S.filt['tq' + t.id] || '').toLowerCase();
   var html = ps.length ? shareBar('data-k="t" data-t="' + t.id + '" data-c="' + h(cat) + '" data-x="parejas"', 'Imagen de las parejas inscritas') : '';
   html += ligaAddBanner(t, cat, can);
+  if (can) html += torneoRegHTML(t);
   if (can) html += '<button class="btn blk" style="margin-bottom:8px;background:rgba(37,211,102,.1);border-color:rgba(37,211,102,.45)" data-a="soyShare" data-t="' + t.id + '">🔗 Link para que los jugadores se registren</button>';
   if (can) html += '<div class="row" style="gap:8px"><button class="btn pri grow" data-a="pairAdd" data-t="' + t.id + '" data-c="' + h(cat) + '">' + ICON.plus + 'Agregar pareja</button><button class="btn" data-a="pairBulk" data-t="' + t.id + '" data-c="' + h(cat) + '">Carga masiva</button></div>';
   html += '<div class="row" style="margin:12px 0 4px"><div class="grow sm mut"><b style="color:#fff">' + ps.length + (t.cupo > 0 ? ' / ' + t.cupo : '') + '</b> parejas en ' + h(cat) + ' · <b style="color:#fff">' + pairsOf(t.id).length + '</b> en total</div></div>';
@@ -5298,18 +5299,32 @@ function lsJ(k) { try { var v = JSON.parse(lsGet(k) || '[]'); return Array.isArr
 // =================== ALIAS Y JUGADORES DUPLICADOS ===================
 function normN(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 // 3 = mismo nombre/alias · 2 = muy parecido (Juan C. ~ Juan Carlos Pérez) · 1 = solo coincide el primer nombre
+function lev(a, b) {
+  if (a === b) return 0; var m = a.length, n = b.length; if (!m || !n) return m || n; if (Math.abs(m - n) > 2) return 3;
+  var d = []; for (var i = 0; i <= m; i++) { d[i] = [i]; } for (var j = 1; j <= n; j++) d[0][j] = j;
+  for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+function tokEq(x, y) { if (x === y) return true; if (x.length >= 4 && y.length >= 4 && lev(x, y) <= 1) return true; return false; }
+var NOISE = { jr: 1, sr: 1, de: 1, la: 1, del: 1, los: 1, y: 1 };
+// 3 = mismo nombre/alias · 2 = muy parecido (Juan C. ~ Juan Carlos Pérez, Rivera ~ Ribera, Jimmy ~ Jimmy jr.) · 1 = solo coincide el primer nombre
 function nameScore(a, b) {
   var A = [normN(a.nombre), normN(a.alias)].filter(Boolean), B = [normN(b.nombre), normN(b.alias)].filter(Boolean), best = 0;
   A.forEach(function (x) {
     B.forEach(function (y) {
       if (x === y) { best = 3; return; }
-      var tx = x.split(' '), ty = y.split(' ');
-      if (tx[0] !== ty[0]) return;
+      var tx = x.split(' ').filter(function (w) { return !NOISE[w]; }), ty = y.split(' ').filter(function (w) { return !NOISE[w]; });
+      if (!tx.length || !ty.length) return;
+      if (tx.join(' ') === ty.join(' ')) { best = Math.max(best, 3); return; }
+      if (tx[0] !== ty[0]) {
+        // nombre y apellido volteados: "Pérez Juan" ~ "Juan Pérez"
+        if (tx.length === 2 && ty.length === 2 && tx[0] === ty[1] && tokEq(tx[1], ty[0])) best = Math.max(best, 2);
+        return;
+      }
       if (tx.length === 1 || ty.length === 1) { best = Math.max(best, 1); return; }
-      var shared = tx.filter(function (w) { return w.length > 1 && ty.indexOf(w) >= 0; }).length;
-      var pf = function (P, Q) { return P.slice(1).every(function (w) { return Q.slice(1).some(function (z) { return z.indexOf(w) === 0; }); }); };
-      var pref = pf(tx, ty) || pf(ty, tx);
-      if (shared >= 2 || pref) best = Math.max(best, 2);
+      var shared = tx.slice(1).filter(function (w) { return w.length > 1 && ty.slice(1).some(function (z) { return tokEq(w, z); }); }).length;
+      var pf = function (P, Q) { return P.slice(1).every(function (w) { return Q.slice(1).some(function (z) { return z.indexOf(w) === 0 || tokEq(w, z); }); }); };
+      if (shared >= 1 || pf(tx, ty) || pf(ty, tx)) best = Math.max(best, 2);
     });
   });
   return best;
@@ -5347,9 +5362,10 @@ A.claimNo = function (el) { var no = lsJ('cp_nodup'); no.push(el.dataset.id); ls
 A.claimAsk = function (el) {
   var j = X.J[el.dataset.id]; if (!j || !S.me || S.me.kind !== 'j') return;
   if (myClaim(j.id)) return toast('Ya enviaste esa solicitud.');
+  var fromFM = !!$('#fmQ');
   ask('¿Confirmas que ' + j.nombre + ' eres tú? El administrador revisará y unirá esos resultados a tu perfil.', 'Sí, soy yo').then(function (ok) {
     if (!ok) return;
-    save('solicitudes', [{ de: myId(), dup: j.id, estado: 'pend', ts: Date.now() }], 'Solicitud enviada al administrador').then(function () { closeModal(); render(); }).catch(function () {});
+    save('solicitudes', [{ de: myId(), dup: j.id, estado: 'pend', ts: Date.now() }], 'Solicitud enviada al administrador').then(function () { render(); if (fromFM) fmDraw(); else closeModal(); }).catch(function () {});
   });
 };
 // une dos registros: todo lo de "drop" pasa a "keep" y se borra "drop"
@@ -5372,33 +5388,76 @@ function mergePlayers(keep, drop) {
   return ch.then(function () { return del('jugadores', [drop]); }).then(function () { if (sol.length) return del('solicitudes', sol); })
     .then(function () { toast(D.nombre + ' quedó unido a ' + K.nombre); });
 }
-function dupPairs() {
+function dupPairs(minS) {
   var no = lsJ('cp_nodupA'), B = {}, out = [], seen = {};
-  S.d.jugadores.forEach(function (j) { [normN(j.nombre), normN(j.alias)].filter(Boolean).forEach(function (n) { var k = n.split(' ')[0]; (B[k] = B[k] || []).push(j); }); });
+  S.d.jugadores.forEach(function (j) { [normN(j.nombre), normN(j.alias)].filter(Boolean).forEach(function (n) { var k = n.split(' ')[0].slice(0, 3); (B[k] = B[k] || []).push(j); }); });
   Object.keys(B).forEach(function (k) {
-    var L = B[k]; if (L.length < 2 || L.length > 80) return;
+    var L = B[k]; if (L.length < 2 || L.length > 150) return;
     for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) {
       var a = L[i], b = L[j]; if (a.id === b.id) continue;
       var key = a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id;
       if (seen[key] || no.indexOf(key) >= 0) continue; seen[key] = 1;
       if (a.hasPin && b.hasPin) continue;
-      var sc = nameScore(a, b); if (sc >= 2) out.push({ a: a, b: b, s: sc, key: key });
+      if (sharePair(a.id, b.id)) continue; // juegan juntos en una pareja: no son la misma persona
+      var sc = nameScore(a, b); if (sc >= (minS || 2)) out.push({ a: a, b: b, s: sc, key: key });
     }
   });
-  return out.sort(function (x, y) { return y.s - x.s; }).slice(0, 30);
+  var U = {}; out.forEach(function (d) { [d.a, d.b].forEach(function (j) { if (U[j.id] == null) U[j.id] = playerUse(j.id).n; }); });
+  return out.filter(function (d) { return d.s >= 2 || (U[d.a.id] && U[d.b.id]) || (U[d.a.id] + U[d.b.id] > 0 && (d.a.hasPin || d.b.hasPin)); })
+    .sort(function (x, y) { return y.s - x.s || (U[y.a.id] + U[y.b.id]) - (U[x.a.id] + U[x.b.id]); });
+}
+function sharePair(a, b) { return S.d.parejas.some(function (p) { return (p.j1 === a && p.j2 === b) || (p.j1 === b && p.j2 === a); }); }
+function keeperOf(a, b) { return b.hasPin && !a.hasPin ? b : a.hasPin && !b.hasPin ? a : (playerUse(a.id).n >= playerUse(b.id).n ? a : b); }
+var SIMTXT = { 3: 'Mismo nombre', 2: 'Muy parecido', 1: 'Parecido' };
+function regBadge(j) { return j.hasPin ? '<span class="xs" style="color:var(--ok);font-weight:700">✓ Registrado' + (j.tel ? ' · ' + h(String(j.tel).replace(/\D/g, '').slice(-4).padStart(10, '•')) : '') + '</span>' : '<span class="xs" style="color:var(--gold);font-weight:700">Sin registro</span>'; }
+function pCard(j) { var u = playerUse(j.id); return '<div class="grow" style="min-width:0"><div class="sm b ell">' + h(j.nombre) + aliasTag(j) + '</div><div>' + regBadge(j) + ' <span class="xs mut">· ' + h(u.txt) + '</span></div></div>'; }
+function dupCardHTML(d) {
+  var k = keeperOf(d.a, d.b), dr = k === d.a ? d.b : d.a;
+  return '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="xs b" style="color:' + (d.s >= 3 ? 'var(--bad)' : d.s === 2 ? 'var(--gold)' : 'var(--mut)') + ';margin-bottom:6px">' + SIMTXT[d.s] + '</div>' +
+    '<div class="row" style="gap:8px;align-items:flex-start">' + pCard(d.a) + '</div><div class="row" style="gap:8px;align-items:flex-start;margin-top:6px">' + pCard(d.b) + '</div>' +
+    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm pri" style="flex:2" data-a="mergeGo" data-k="' + k.id + '" data-d="' + dr.id + '" data-q="1">🔗 Unir · se queda ' + h(k.alias || k.nombre) + '</button><button class="btn sm" style="flex:1" data-a="dupNo" data-k="' + d.key + '">No son</button></div>' +
+    '<div class="xs" style="text-align:right;margin-top:6px"><a href="#" data-a="mergeAsk" data-x="' + d.a.id + '" data-y="' + d.b.id + '">elegir cuál se queda</a></div></div>';
+}
+function short(j) { var n = (j.alias || j.nombre || '').split(' '); return n.length > 1 && !j.alias ? n[0] + ' ' + n[1].charAt(0) + '.' : (j.alias || n[0]); }
+// jugadores sin registro que tienen partidos
+function unregPlayers() { return S.d.jugadores.filter(function (j) { return !j.hasPin && playerUse(j.id).n > 0; }).sort(function (a, b) { return playerUse(b.id).n - playerUse(a.id).n || normN(a.nombre).localeCompare(normN(b.nombre)); }); }
+function lastTorneo(id) { var best = null; S.d.parejas.forEach(function (p) { if (p.j1 !== id && p.j2 !== id) return; var t = X.T[p.torneoId]; if (t && (!best || String(t.fecha) > String(best.fecha))) best = t; }); return best; }
+function unregCardHTML(j, adm) {
+  var sim = similarPlayers(j, {}, 1).filter(function (o) { return !sharePair(o.id, j.id); }).slice(0, 3), t = lastTorneo(j.id);
+  var txt = t ? '🎾 Hola ' + short(j) + ', regístrate en CompetiPadel para ver tus partidos y resultados de *' + t.nombre + '*: abre el link, toca tu nombre y pon tu celular.\n' + soyLink(t) : '';
+  return '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row" style="gap:8px">' + pCard(j) + '</div>' +
+    (sim.length ? '<div class="xs mut" style="margin:8px 0 4px">¿Es alguno de estos?</div>' + sim.map(function (o) { var k = keeperOf(j, o), dr = k === j ? o : j; return '<div class="row" style="gap:8px;align-items:center;margin-bottom:6px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.04)">' + pCard(o) + (adm ? '<button class="btn sm pri" style="flex:none" data-a="mergeGo" data-k="' + k.id + '" data-d="' + dr.id + '" data-q="1">🔗 Unir</button>' : '') + '</div>'; }).join('') : '') +
+    (txt ? '<a class="btn sm blk" style="margin-top:8px;background:rgba(37,211,102,.1);border-color:rgba(37,211,102,.45)" href="' + h(waLink(j.tel || '', txt)) + '" target="_blank" rel="noopener">📲 Mandarle link de registro' + (j.tel ? '' : ' (elige el chat)') + '</a>' : '') + '</div>';
 }
 function dupAdminHTML() {
-  var cl = pendClaims(), dp = dupPairs(), html = '';
-  html += sec('Solicitudes "Soy yo" (' + cl.length + ')');
-  html += cl.length ? '<div class="card" style="padding:4px 12px">' + cl.map(function (s) {
-    var a = X.J[s.de], b = X.J[s.dup];
-    return '<div class="li" style="flex-wrap:wrap"><div class="grow" style="min-width:0;flex-basis:100%"><div class="sm"><b>' + h(a.nombre) + '</b>' + aliasTag(a) + ' <span class="xs mut">(' + h(a.tel || '') + ')</span> dice que es:</div><div class="sm"><b style="color:var(--gold)">' + h(b.nombre) + '</b>' + aliasTag(b) + ' <span class="xs mut">· ' + h(playerUse(b.id).txt) + '</span></div></div><button class="btn sm pri grow" data-a="claimOk" data-id="' + s.id + '">Unir</button><button class="btn sm bad" data-a="claimRej" data-id="' + s.id + '">Rechazar</button></div>';
-  }).join('') + '</div>' : '<div class="xs mut">Sin solicitudes. Cuando un jugador toque "Soy yo" aparecerá aquí.</div>';
-  if (dp.length) html += sec('Posibles duplicados (' + dp.length + ')') + '<div class="xs mut" style="margin-bottom:8px">Nombres iguales o muy parecidos. Revisa y une los que sean la misma persona.</div><div class="card" style="padding:4px 12px">' + dp.map(function (d) {
-    return '<div class="li" style="flex-wrap:wrap"><div class="grow" style="min-width:0;flex-basis:100%"><div class="sm b ell">' + h(d.a.nombre) + aliasTag(d.a) + ' <span class="xs mut">· ' + (d.a.hasPin ? 'con cuenta' : 'sin cuenta') + ' · ' + h(playerUse(d.a.id).txt) + '</span></div><div class="sm b ell">' + h(d.b.nombre) + aliasTag(d.b) + ' <span class="xs mut">· ' + (d.b.hasPin ? 'con cuenta' : 'sin cuenta') + ' · ' + h(playerUse(d.b.id).txt) + '</span></div></div><button class="btn sm grow" data-a="mergeAsk" data-x="' + d.a.id + '" data-y="' + d.b.id + '">Es la misma persona</button><button class="btn sm ghost" data-a="dupNo" data-k="' + d.key + '">No</button></div>';
-  }).join('') + '</div>';
+  var cl = pendClaims(), dp = dupPairs(1), ur = unregPlayers(), reg = S.d.jugadores.filter(function (j) { return j.hasPin; }).length;
+  var tab = S.filt.jtab || (cl.length ? 'sol' : dp.length ? 'dup' : 'sin'), q = normN(S.filt.jq || '');
+  var fq = function (j) { return !q || normN(j.nombre + ' ' + (j.alias || '')).indexOf(q) >= 0; };
+  var html = sec('Jugadores: registro y duplicados') +
+    '<div class="grid3" style="margin-bottom:10px">' +
+    [['dup', dp.length, 'Posibles duplicados', 'var(--gold)'], ['sin', ur.length, 'Sin registro', 'var(--bad)'], ['sol', cl.length, 'Solicitudes "Soy yo"', 'var(--neon)']].map(function (x) {
+      return '<div class="card" data-a="jtab" data-v="' + x[0] + '" style="text-align:center;cursor:pointer;padding:10px 6px' + (tab === x[0] ? ';border-color:' + x[3] + ';box-shadow:0 0 0 1px ' + x[3] : '') + '"><div class="elo" style="font-size:24px;color:' + x[3] + '">' + x[1] + '</div><div class="xs mut">' + x[2] + '</div></div>';
+    }).join('') + '</div>' +
+    '<div class="xs mut" style="margin-bottom:8px">' + reg + ' de ' + S.d.jugadores.length + ' jugadores ya tienen cuenta.</div>' +
+    '<input class="inp" placeholder="Buscar jugador…" data-filt="jq" value="' + h(S.filt.jq || '') + '" style="margin-bottom:10px">';
+  if (tab === 'dup') {
+    var L = dp.filter(function (d) { return fq(d.a) || fq(d.b); });
+    html += '<div class="xs mut" style="margin-bottom:8px">Nombres iguales o parecidos. "Unir" pasa todos los partidos al que se queda (siempre el registrado) y borra el otro.</div>' +
+      (L.length ? L.slice(0, 40).map(dupCardHTML).join('') + (L.length > 40 ? '<div class="xs mut">Mostrando 40 de ' + L.length + '. Usa el buscador.</div>' : '') : '<div class="card xs mut">No hay posibles duplicados 🎉</div>');
+  } else if (tab === 'sin') {
+    var U = ur.filter(fq);
+    html += '<div class="xs mut" style="margin-bottom:8px">Jugadores con partidos que todavía no se registran. Si alguno ya tiene cuenta con otro nombre, únelo; si no, mándale su link.</div>' +
+      (U.length ? U.slice(0, 40).map(function (j) { return unregCardHTML(j, true); }).join('') + (U.length > 40 ? '<div class="xs mut">Mostrando 40 de ' + U.length + '. Usa el buscador.</div>' : '') : '<div class="card xs mut">Todos están registrados 🎉</div>');
+  } else {
+    html += cl.length ? cl.map(function (s) {
+      var a = X.J[s.de], b = X.J[s.dup];
+      return '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="xs mut">Este jugador registrado:</div><div class="row" style="gap:8px">' + pCard(a) + '</div><div class="xs mut" style="margin-top:6px">dice que también es:</div><div class="row" style="gap:8px">' + pCard(b) + '</div>' +
+        '<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm pri" style="flex:2" data-a="claimOk" data-id="' + s.id + '">✓ Sí, unir</button><button class="btn sm" style="flex:1" data-a="claimRej" data-id="' + s.id + '">Rechazar</button></div></div>';
+    }).join('') : '<div class="card xs mut">Sin solicitudes. Cuando un jugador toque "Soy yo" aparecerá aquí.</div>';
+  }
   return html;
 }
+A.jtab = function (el) { S.filt.jtab = el.dataset.v; render(); };
 A.dupNo = function (el) { var no = lsJ('cp_nodupA'); no.push(el.dataset.k); lsSet('cp_nodupA', JSON.stringify(no)); render(); };
 A.claimRej = function (el) { del('solicitudes', [el.dataset.id], 'Solicitud rechazada').then(render); };
 A.claimOk = function (el) {
@@ -5413,7 +5472,12 @@ A.mergeAsk = function (el) {
   function opt(j) { var u = playerUse(j.id); return '<button class="btn blk' + (j === rec ? ' pri' : '') + '" style="height:auto;padding:10px 12px;text-align:left;margin-bottom:8px" data-a="mergeGo" data-k="' + j.id + '" data-d="' + (j === a ? b.id : a.id) + '"><div><div class="b">Conservar: ' + h(j.nombre) + (j.alias ? ' “' + h(j.alias) + '”' : '') + '</div><div class="xs" style="opacity:.8">' + (j.hasPin ? 'Tiene cuenta (' + h(j.tel || '') + ')' : 'Sin cuenta') + ' · ' + h(j.fuerza || '') + ' · ' + h(u.txt) + '</div></div></button>'; }
   modal('<h3>Unir jugadores</h3><div class="xs mut" style="margin:-6px 0 12px">Elige qué registro se queda. Los partidos del otro pasan a este y el otro se borra.' + (a.hasPin && b.hasPin ? ' <b style="color:var(--bad)">Los dos tienen cuenta: el que se borre ya no podrá entrar.</b>' : '') + '</div>' + opt(rec) + opt(rec === a ? b : a) + '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button></div>');
 };
-A.mergeGo = function (el) { var k = el.dataset.k, d = el.dataset.d; closeModal(); mergePlayers(k, d).then(render).catch(function (e) { toast(e.message, true); }); };
+A.mergeGo = function (el) {
+  var k = el.dataset.k, d = el.dataset.d, K = X.J[k], D = X.J[d]; if (!K || !D) return;
+  var go = function () { closeModal(); mergePlayers(k, d).then(render).catch(function (e) { toast(e.message, true); }); };
+  if (!el.dataset.q) return go();
+  ask('¿Unir a ' + D.nombre + ' con ' + K.nombre + '? Sus ' + playerUse(d).txt + ' pasan a ' + K.nombre + (K.hasPin ? ' (registrado)' : '') + ' y se borra el registro de ' + D.nombre + '.' + (D.hasPin ? ' ⚠ ' + D.nombre + ' tiene cuenta y la perderá.' : ''), 'Unir').then(function (ok) { if (ok) go(); });
+};
 A.mergePick = function (el) {
   var id = el.dataset.id;
   modal('<h3>¿Con quién es el mismo?</h3><div class="xs mut" style="margin:-6px 0 12px">' + h(X.J[id].nombre) + ' está duplicado con…</div>' + pickerHTML('mg', 'Buscar el otro registro') + '<div class="acts"><button class="btn ghost" data-a="close">Cancelar</button></div>');
@@ -6921,6 +6985,57 @@ A.elimAuto = function (el) {
     sbCommit(t, upd).then(function () { render(); }).catch(function (e) { toast(e.message, true); });
   });
 };
+
+// =================== REGISTRO DE JUGADORES EN UN TORNEO ===================
+function torneoRegHTML(t) {
+  var L = torneoPlayers(t.id); if (!L.length) return '';
+  var reg = L.filter(function (x) { return x.j.hasPin; }).length, sin = L.length - reg, pct = Math.round(reg * 100 / L.length);
+  return '<div class="card" data-a="regList" data-t="' + t.id + '" style="cursor:pointer;padding:10px 14px;margin-bottom:8px"><div class="row" style="gap:10px;align-items:center"><div class="grow"><div class="sm b">' + reg + ' de ' + L.length + ' jugadores registrados</div><div style="height:6px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,var(--ok),var(--neon))"></div></div></div>' + (sin ? '<div class="xs b" style="color:var(--gold);flex:none">' + sin + ' sin registro ›</div>' : '<div class="xs b" style="color:var(--ok)">✓ Todos</div>') + '</div></div>';
+}
+A.regList = function (el) {
+  var t = X.T[el.dataset.t], L = torneoPlayers(t.id).filter(function (x) { return !x.j.hasPin; }), adm = isAdmin();
+  modal('<h3>Sin registro en ' + h(t.nombre) + ' (' + L.length + ')</h3><div class="xs mut" style="margin:-6px 0 12px">' + (adm ? 'Si alguno ya tiene cuenta con otro nombre, únelo con "🔗 Unir". Si no, mándale su link.' : 'Mándales su link. Si alguno ya tiene cuenta con otro nombre, pídele al administrador que los una.') + '</div>' +
+    '<button class="btn blk" style="margin-bottom:12px;background:rgba(37,211,102,.1);border-color:rgba(37,211,102,.45)" data-a="soyShare" data-t="' + t.id + '">🔗 Link para mandar al grupo del torneo</button>' +
+    (L.length ? L.map(function (x) { return unregCardHTML(x.j, adm); }).join('') : '<div class="card xs mut">Todos los jugadores del torneo están registrados 🎉</div>') +
+    '<div class="acts"><button class="btn ghost" data-a="close">Cerrar</button></div>');
+};
+
+// =================== "BUSCARME EN OTROS TORNEOS Y LIGAS" (lo hace el propio jugador) ===================
+function findMeBtnHTML() {
+  if (!S.me || S.me.kind !== 'j' || !X.J[myId()]) return '';
+  return '<button class="btn blk" style="margin-top:12px;height:auto;padding:12px 14px;text-align:left;white-space:normal;display:block;line-height:1.35" data-a="findMe"><div class="b">🔎 Buscarme en otros torneos y ligas</div><div class="xs mut" style="margin-top:3px">¿Jugaste antes de registrarte o te anotaron con otro nombre? Búscate y junta tus resultados en tu perfil.</div></button>';
+}
+var FM = { q: null };
+function fmPlayed(id) {
+  var o = [], seen = {};
+  S.d.parejas.forEach(function (p) { if (p.j1 !== id && p.j2 !== id) return; var t = X.T[p.torneoId]; if (!t || seen[t.id + p.cat]) return; seen[t.id + p.cat] = 1; var comp = X.J[p.j1 === id ? p.j2 : p.j1]; o.push((isLiga(t) ? 'Liga ' : '') + t.nombre + (p.cat ? ' · ' + p.cat : '') + (comp ? ' · con ' + short(comp) : '')); });
+  var r = S.d.retas.filter(function (x) { return (x.jugadores || []).indexOf(id) >= 0; }).length;
+  if (r) o.push(r + (r === 1 ? ' reta' : ' retas'));
+  return o;
+}
+A.findMe = function () {
+  var me = X.J[myId()]; if (!me) return;
+  if (FM.q == null) FM.q = (me.nombre || '').split(' ')[0];
+  fmDraw();
+};
+function fmDraw() {
+  var me = X.J[myId()], q = normN(FM.q || ''), no = lsJ('cp_nodup');
+  var L = S.d.jugadores.filter(function (j) { return j.id !== me.id && !j.hasPin && playerUse(j.id).n > 0; });
+  var res = L.map(function (j) { var sc = nameScore(me, j), txt = normN(j.nombre + ' ' + (j.alias || '')); var hit = q && q.split(' ').every(function (w) { return txt.indexOf(w) >= 0; }); return { j: j, sc: sc, hit: hit }; })
+    .filter(function (x) { return x.hit || (!q && x.sc >= 1); })
+    .sort(function (a, b) { return b.sc - a.sc || normN(a.j.nombre).localeCompare(normN(b.j.nombre)); }).slice(0, 30);
+  var html = '<h3>Buscarme en otros torneos y ligas</h3><div class="xs mut" style="margin:-6px 0 12px">Escribe tu nombre o apodo como te pudieron haber anotado. Si te encuentras, toca <b>Soy yo</b>: el administrador lo confirma y tus resultados pasan a tu perfil.</div>' +
+    '<input class="inp" id="fmQ" placeholder="Tu nombre o apodo…" value="' + h(FM.q || '') + '" autocomplete="off">' +
+    '<div id="fmR" style="margin-top:12px">' + (res.length ? res.map(function (x) {
+      var j = x.j, pl = fmPlayed(j.id), cl = myClaim(j.id);
+      return '<div class="card" style="padding:10px 12px;margin-bottom:8px' + (x.sc >= 2 ? ';border-color:rgba(255,209,102,.5)' : '') + '"><div class="row" style="gap:10px;align-items:flex-start"><div class="ini">' + h(ini(j.nombre)) + '</div><div class="grow" style="min-width:0"><div class="sm b">' + h(j.nombre) + aliasTag(j) + (x.sc >= 2 ? ' <span class="xs" style="color:var(--gold)">· parecido a ti</span>' : '') + '</div>' +
+        pl.slice(0, 4).map(function (t) { return '<div class="xs mut ell">🎾 ' + h(t) + '</div>'; }).join('') + (pl.length > 4 ? '<div class="xs dim">y ' + (pl.length - 4) + ' más</div>' : '') + '</div></div>' +
+        (cl ? '<div class="xs" style="color:var(--ok);margin-top:8px;text-align:center">✓ Solicitud enviada, esperando al administrador</div>' : '<button class="btn sm pri blk" style="margin-top:8px" data-a="claimAsk" data-id="' + j.id + '">Soy yo</button>') + '</div>';
+    }).join('') : '<div class="card xs mut">' + (q ? 'No encontramos jugadores sin registro con "' + h(FM.q) + '". Prueba con tu apodo o solo tu primer nombre.' : 'Escribe tu nombre para buscar.') + '</div>') + '</div>' +
+    '<div class="acts"><button class="btn ghost" data-a="close">Cerrar</button></div>';
+  modal(html);
+  var i = $('#fmQ'); if (i) { i.oninput = function () { FM.q = this.value; clearTimeout(FM.tm); FM.tm = setTimeout(function () { var pos = i.selectionStart; fmDraw(); var n = $('#fmQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }, 250); }; }
+}
 
 // =================== EVENTOS ===================
 document.addEventListener('click', function (ev) {
